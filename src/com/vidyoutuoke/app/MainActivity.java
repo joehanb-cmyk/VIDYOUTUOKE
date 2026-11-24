@@ -26,11 +26,11 @@ import java.io.InputStreamReader;
 
 public class MainActivity extends Activity {
 
-    private final int bg = Color.rgb(18,18,25);
-    private final int panel = Color.rgb(32,32,43);
-    private final int accent = Color.rgb(255,65,90);
-    private final int queueGreen = Color.rgb(36,160,88);
-    private final int queuedColor = Color.rgb(45,105,75);
+    private final int bg = Color.rgb(12,10,38);
+    private final int panel = Color.argb(150,42,48,105);
+    private final int accent = Color.rgb(183,74,255);
+    private final int queueGreen = Color.rgb(0,190,155);
+    private final int queuedColor = Color.rgb(0,120,115);
     private final int white = Color.WHITE;
     private final int muted = Color.rgb(170,170,185);
 
@@ -74,7 +74,7 @@ public class MainActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(18),dp(20),dp(18),dp(12));
-        root.setBackgroundColor(bg);
+        root.setBackground(GlassTheme.background());
 
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
@@ -91,7 +91,7 @@ public class MainActivity extends Activity {
         queueButton.setAllCaps(false);
         queueButton.setText("QUEUE (0)");
         queueButton.setTextColor(white);
-        queueButton.setBackground(rounded(queueGreen,10));
+        queueButton.setBackground(GlassTheme.neonButton(dp(10)));
         queueButton.setOnClickListener(v -> showQueueDialog());
 
         header.addView(queueButton,
@@ -102,7 +102,7 @@ public class MainActivity extends Activity {
         remoteButton.setTextColor(white);
         remoteButton.setTextSize(10);
         remoteButton.setAllCaps(false);
-        remoteButton.setOnClickListener(v -> {
+        remoteButton.setBackground(GlassTheme.glassButton(dp(10), dp(1)));\n        remoteButton.setOnClickListener(v -> {
             Intent intent = new Intent(
                 MainActivity.this, RemoteActivity.class);
             startActivity(intent);
@@ -118,7 +118,7 @@ public class MainActivity extends Activity {
         apiSettingsButton.setTextColor(white);
         apiSettingsButton.setTextSize(9);
         apiSettingsButton.setAllCaps(false);
-        apiSettingsButton.setOnClickListener(v ->
+        apiSettingsButton.setBackground(GlassTheme.glassButton(dp(10), dp(1)));\n        apiSettingsButton.setOnClickListener(v ->
             ApiKeySettings.show(this, false));
 
         LinearLayout.LayoutParams apiParams =
@@ -148,7 +148,7 @@ public class MainActivity extends Activity {
         searchInput.setHintTextColor(muted);
         searchInput.setHint("Song title or artist...");
         searchInput.setPadding(dp(15),0,dp(15),0);
-        searchInput.setBackground(rounded(panel,13));
+        searchInput.setBackground(GlassTheme.glassPanel(dp(14), dp(1)));
 
         LinearLayout.LayoutParams inputParams =
             new LinearLayout.LayoutParams(-1,dp(52));
@@ -160,7 +160,7 @@ public class MainActivity extends Activity {
         searchButton.setTextColor(white);
         searchButton.setTextSize(14);
         searchButton.setAllCaps(false);
-        searchButton.setBackground(rounded(accent,13));
+        searchButton.setBackground(GlassTheme.neonButton(dp(13)));
 
         LinearLayout.LayoutParams buttonParams =
             new LinearLayout.LayoutParams(-1,dp(48));
@@ -172,7 +172,7 @@ public class MainActivity extends Activity {
         refreshButton.setTextColor(muted);
         refreshButton.setTextSize(12);
         refreshButton.setAllCaps(false);
-        refreshButton.setBackground(rounded(panel,13));
+        refreshButton.setBackground(GlassTheme.glassButton(dp(13), dp(1)));
 
         LinearLayout.LayoutParams refreshParams =
             new LinearLayout.LayoutParams(-1,dp(42));
@@ -600,7 +600,7 @@ public class MainActivity extends Activity {
         card.setOrientation(LinearLayout.HORIZONTAL);
         card.setGravity(Gravity.CENTER_VERTICAL);
         card.setPadding(dp(9),dp(9),dp(9),dp(9));
-        card.setBackground(rounded(panel,12));
+        card.setBackground(GlassTheme.glassPanel(dp(12), dp(1)));
 
         LinearLayout.LayoutParams cardParams =
             new LinearLayout.LayoutParams(-1,-2);
@@ -632,7 +632,7 @@ public class MainActivity extends Activity {
         play.setTextSize(10);
         play.setAllCaps(false);
         play.setTextColor(white);
-        play.setBackground(rounded(accent,8));
+        play.setBackground(GlassTheme.neonButton(dp(8)));
 
         Button add = new Button(this);
         add.setText("+ QUEUE");
