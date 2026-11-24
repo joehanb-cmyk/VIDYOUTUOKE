@@ -78,6 +78,8 @@ public class MainActivity extends Activity {
 
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(dp(10),dp(6),dp(8),dp(6));
+        header.setBackground(GlassTheme.glassPanel(dp(16), dp(1)));
 
         TextView logo = makeText(
             "🎤 VIDYOUTUOKE",23,Color.rgb(225,205,255),true);
@@ -131,17 +133,23 @@ public class MainActivity extends Activity {
         root.addView(header);
         updateQueueButton();
 
-        root.addView(makeText(
-            "Your songs. Your stage.",14,muted,false));
+        TextView tagline = makeText(
+            "YOUR SONGS. YOUR STAGE.",12,muted,true);
+        tagline.setPadding(dp(5),dp(8),0,dp(2));
+        root.addView(tagline);
 
         View gap = new View(this);
         root.addView(gap,new LinearLayout.LayoutParams(1,dp(22)));
 
-        root.addView(makeText(
-            "Find your next song",22,white,true));
+        TextView findTitle = makeText(
+            "Find your next song",22,white,true);
+        findTitle.setPadding(dp(5),0,0,0);
+        root.addView(findTitle);
 
-        root.addView(makeText(
-            "Search karaoke videos on YouTube",13,muted,false));
+        TextView findSubtitle = makeText(
+            "Search karaoke videos on YouTube",13,muted,false);
+        findSubtitle.setPadding(dp(5),0,0,0);
+        root.addView(findSubtitle);
 
         searchInput = new EditText(this);
         searchInput.setSingleLine(true);
@@ -187,11 +195,15 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams statusParams =
             new LinearLayout.LayoutParams(-1,-2);
         statusParams.topMargin = dp(14);
+        status.setPadding(dp(12),dp(9),dp(12),dp(9));
+        status.setBackground(GlassTheme.glassButton(dp(10), dp(1)));
         root.addView(status,statusParams);
 
         ScrollView scroll = new ScrollView(this);
         results = new LinearLayout(this);
         results.setOrientation(LinearLayout.VERTICAL);
+        scroll.setBackgroundColor(Color.TRANSPARENT);
+        results.setPadding(0,dp(3),0,dp(8));
         scroll.addView(results);
 
         LinearLayout.LayoutParams scrollParams =
