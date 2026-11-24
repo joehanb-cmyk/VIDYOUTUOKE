@@ -27,6 +27,9 @@ public class RemoteActivity extends Activity {
     private TextView status, currentSong, queueStatus;
     private LinearLayout results, queueList, historyList;
     private LinearLayout suggestions;
+    private JSONArray currentQueue = new JSONArray();
+    private JSONArray sessionHistory = new JSONArray();
+    private JSONArray lastSearchResults;
     private Runnable suggestionTask;
     private Button connectButton;
     private LinearLayout connectionPanel;
@@ -41,6 +44,8 @@ public class RemoteActivity extends Activity {
     private final int bg = Color.rgb(18,18,25);
     private final int panel = Color.rgb(32,32,43);
     private final int accent = Color.rgb(255,65,90);
+    private final int queueGreen = Color.rgb(36,160,88);
+    private final int queuedColor = Color.rgb(45,105,75);
     private final int white = Color.WHITE;
     private final int muted = Color.rgb(170,170,185);
 
@@ -461,8 +466,14 @@ public class RemoteActivity extends Activity {
                 ? "No song playing"
                 : current.optString("title","Unknown song"));
 
-            renderQueue(receivedQueue);
-            renderHistory(message.optJSONArray("history"));
+            currentQueue = receivedQueue == null ? new JSONArray() : receivedQueue;
+            sessionHistory = message.optJSONArray("history") == null
+                ? new JSONArray() : message.optJSONArray("history");
+            renderQueue(currentQueue);
+            renderHistory(sessionHistory);
+            if (lastSearchResults != null) {
+                renderSearchResults(lastSearchResults);
+            }
             status.setText("STATE RECEIVED: " + receivedCount + " songs");
         }
 
@@ -676,7 +687,17 @@ public class RemoteActivity extends Activity {
         }
     }
 
+    private boolean containsSongId(JSONArray songs, String id) {
+        if (songs == null || id == null || id.isEmpty()) return false;
+        for (int i = 0; i < songs.length(); i++) {
+            JSONObject item = songs.optJSONObject(i);
+            if (item != null && id.equals(item.optString("id"))) return true;
+        }
+        return false;
+    }
+
     private void renderSearchResults(JSONArray items) {
+        lastSearchResults = items;
         results.removeAllViews();
 
         if (items == null || items.length() == 0) {
@@ -702,6 +723,14 @@ public class RemoteActivity extends Activity {
             card.addView(text(
                 song.optString("channel"),10,muted,false));
 
+            String songId = song.optString("id");
+            if (containsSongId(sessionHistory, songId)) {
+                TextView sung = text("✓ ALREADY SUNG THIS SESSION",10,
+                    Color.rgb(255,205,90),true);
+                sung.setPadding(0,dp(5),0,dp(2));
+                card.addView(sung);
+            }
+
             LinearLayout actions = new LinearLayout(this);
             actions.setGravity(Gravity.CENTER);
 
@@ -709,9 +738,15 @@ public class RemoteActivity extends Activity {
             play.setOnClickListener(v ->
                 sendSongCommand("PLAY_NOW",song));
 
-            Button reserve = button("RESERVE",panel);
-            reserve.setOnClickListener(v ->
-                sendSongCommand("RESERVE",song));
+            boolean alreadyQueued = containsSongId(currentQueue, songId);
+            Button reserve = button(
+                alreadyQueued ? "QUEUED ✓" : "RESERVE",
+                alreadyQueued ? queuedColor : queueGreen);
+            reserve.setOnClickListener(v -> {
+                if (!containsSongId(currentQueue, songId)) {
+                    sendSongCommand("RESERVE",song);
+                }
+            });
 
             LinearLayout.LayoutParams bp =
                 new LinearLayout.LayoutParams(0,dp(40),1);
