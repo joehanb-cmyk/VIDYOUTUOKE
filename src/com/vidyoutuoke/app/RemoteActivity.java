@@ -781,6 +781,9 @@ public class RemoteActivity extends Activity {
 
         socket = null;
 
+        // Do not leave a previous host session visible after disconnect.
+        renderHistory(new JSONArray());
+
         if (connectButton != null) {
             connectButton.setEnabled(true);
             connectButton.setText("CONNECT");
