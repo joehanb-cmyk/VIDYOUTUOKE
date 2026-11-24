@@ -27,6 +27,9 @@ public class RemoteActivity extends Activity {
     private TextView status, currentSong, queueStatus;
     private LinearLayout results, queueList, historyList;
     private LinearLayout suggestions;
+    private Button queueToggleButton;
+    private boolean queueExpanded = false;
+    private String lastRecommendationKey = "";
     private JSONArray currentQueue = new JSONArray();
     private JSONArray sessionHistory = new JSONArray();
     private JSONArray lastSearchResults;
@@ -159,38 +162,103 @@ public class RemoteActivity extends Activity {
         space(root,8);
         root.addView(status);
 
+        Button controllerButton = button("OPEN REMOTE CONTROL",accent);
+        controllerButton.setOnClickListener(v -> showRemoteController());
+        space(root,12);
+        root.addView(controllerButton);
+
         space(root,16);
         root.addView(text("NOW PLAYING",13,accent,true));
-
         currentSong = text("No song playing",17,white,true);
-        currentSong.setPadding(0,dp(7),0,dp(12));
+        currentSong.setPadding(0,dp(7),0,dp(10));
         root.addView(currentSong);
 
-        space(root,12);
-        root.addView(text("UP NEXT",15,accent,true));
+        queueToggleButton = button("SONGS IN QUEUE  •  0  ▾",queueGreen);
+        queueToggleButton.setOnClickListener(v -> {
+            queueExpanded = !queueExpanded;
+            queueList.setVisibility(queueExpanded
+                ? android.view.View.VISIBLE : android.view.View.GONE);
+            updateQueueToggle();
+        });
+        space(root,8);
+        root.addView(queueToggleButton);
 
         queueStatus = text("Queue is empty",11,muted,false);
         root.addView(queueStatus);
-
         queueList = new LinearLayout(this);
         queueList.setOrientation(LinearLayout.VERTICAL);
+        queueList.setVisibility(android.view.View.GONE);
         root.addView(queueList);
 
-        space(root,16);
-        root.addView(text("SONGS SUNG THIS SESSION",15,accent,true));
-        root.addView(text(
-            "Songs already played during this karaoke session",
-            11,muted,false));
+        space(root,18);
+        root.addView(text("YOUTUBE SEARCH",14,accent,true));
+        LinearLayout searchRow = new LinearLayout(this);
+        searchRow.setGravity(Gravity.CENTER_VERTICAL);
+        searchInput = input("Song title or artist...");
+        LinearLayout.LayoutParams searchInputParams =
+            new LinearLayout.LayoutParams(0,dp(48),1);
+        searchRow.addView(searchInput,searchInputParams);
+        Button searchButton = button("SEARCH",accent);
+        LinearLayout.LayoutParams searchButtonParams =
+            new LinearLayout.LayoutParams(dp(92),dp(48));
+        searchButtonParams.leftMargin = dp(7);
+        searchRow.addView(searchButton,searchButtonParams);
+        root.addView(searchRow);
 
+        suggestions = new LinearLayout(this);
+        suggestions.setOrientation(LinearLayout.VERTICAL);
+        root.addView(suggestions);
+        searchInput.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s,int start,int count,int after) {}
+            @Override public void onTextChanged(CharSequence s,int start,int before,int count) {
+                if (suggestionTask != null) handler.removeCallbacks(suggestionTask);
+                suggestions.removeAllViews();
+                String query = s.toString().trim();
+                if (query.length() < 2 || !connected) return;
+                suggestionTask = () -> {
+                    if (!connected || searchInput == null ||
+                        !query.equals(searchInput.getText().toString().trim())) return;
+                    try {
+                        JSONObject request = new JSONObject();
+                        request.put("type","SUGGEST");
+                        request.put("query",query);
+                        send(request);
+                    } catch (Exception ignored) {}
+                };
+                handler.postDelayed(suggestionTask,300);
+            }
+            @Override public void afterTextChanged(Editable s) {}
+        });
+        searchButton.setOnClickListener(v -> {
+            String query = searchInput.getText().toString().trim();
+            if (query.isEmpty()) {
+                Toast.makeText(this,"Enter a song or artist.",Toast.LENGTH_SHORT).show();
+                return;
+            }
+            requestRemoteSearch(query);
+        });
+
+        space(root,16);
+        LinearLayout recommendationHeader = new LinearLayout(this);
+        recommendationHeader.setGravity(Gravity.CENTER_VERTICAL);
+        recommendationHeader.addView(text("SMART SUGGESTED SONGS",14,accent,true),
+            new LinearLayout.LayoutParams(0,-2,1));
+        Button refreshRecommendations = button("REFRESH",panel);
+        refreshRecommendations.setOnClickListener(v -> requestRecommendations());
+        recommendationHeader.addView(refreshRecommendations,
+            new LinearLayout.LayoutParams(dp(92),dp(38)));
+        root.addView(recommendationHeader);
+        results = new LinearLayout(this);
+        results.setOrientation(LinearLayout.VERTICAL);
+        root.addView(results);
+        results.addView(text("Suggestions will appear based on the current and queued songs.",11,muted,false));
+
+        space(root,16);
+        root.addView(text("SONGS SUNG THIS SESSION",13,accent,true));
         historyList = new LinearLayout(this);
         historyList.setOrientation(LinearLayout.VERTICAL);
         root.addView(historyList);
         renderHistory(new JSONArray());
-
-        Button controllerButton = button("OPEN REMOTE CONTROLLER",accent);
-        controllerButton.setOnClickListener(v -> showRemoteController());
-        space(root,16);
-        root.addView(controllerButton);
 
         if (connected) {
             connectionPanel.setVisibility(android.view.View.GONE);
@@ -198,120 +266,30 @@ public class RemoteActivity extends Activity {
     }
 
     private void showRemoteController() {
-        ScrollView scroll = new ScrollView(this);
-
         LinearLayout panelRoot = new LinearLayout(this);
         panelRoot.setOrientation(LinearLayout.VERTICAL);
         panelRoot.setPadding(dp(14),dp(12),dp(14),dp(16));
         panelRoot.setBackgroundColor(bg);
-        scroll.addView(panelRoot);
 
         panelRoot.addView(text("PLAYBACK CONTROLS",14,accent,true));
         space(panelRoot,8);
-
         LinearLayout controls = new LinearLayout(this);
         controls.setGravity(Gravity.CENTER);
 
         Button previous = button("PREVIOUS",panel);
         previous.setOnClickListener(v -> sendCommand("PREVIOUS"));
-
         Button play = button("PLAY / PAUSE",accent);
         play.setOnClickListener(v -> sendCommand("PLAY_PAUSE"));
-
         Button next = button("NEXT",panel);
         next.setOnClickListener(v -> sendCommand("NEXT"));
 
         LinearLayout.LayoutParams cp =
             new LinearLayout.LayoutParams(0,dp(46),1);
         cp.setMargins(dp(2),0,dp(2),0);
-
         controls.addView(previous,cp);
         controls.addView(play,cp);
         controls.addView(next,cp);
         panelRoot.addView(controls);
-
-        space(panelRoot,18);
-        panelRoot.addView(text("SEARCH KARAOKE",15,accent,true));
-
-        searchInput = input("Song title or artist...");
-        addInput(panelRoot,searchInput);
-
-        suggestions = new LinearLayout(this);
-        suggestions.setOrientation(LinearLayout.VERTICAL);
-        panelRoot.addView(suggestions);
-
-        searchInput.addTextChangedListener(new TextWatcher() {
-            @Override
-            public void beforeTextChanged(
-                    CharSequence s, int start, int count, int after) {}
-
-            @Override
-            public void onTextChanged(
-                    CharSequence s, int start, int before, int count) {
-
-                if (suggestionTask != null) {
-                    handler.removeCallbacks(suggestionTask);
-                }
-
-                if (suggestions != null) {
-                    suggestions.removeAllViews();
-                }
-
-                String query = s.toString().trim();
-
-                if (query.length() < 2 || !connected) return;
-
-                suggestionTask = () -> {
-                    if (!connected || searchInput == null ||
-                        !query.equals(
-                            searchInput.getText().toString().trim())) {
-                        return;
-                    }
-
-                    try {
-                        JSONObject request = new JSONObject();
-                        request.put("type", "SUGGEST");
-                        request.put("query", query);
-                        send(request);
-                    } catch (Exception ignored) {
-                    }
-                };
-
-                handler.postDelayed(suggestionTask, 300);
-            }
-
-            @Override
-            public void afterTextChanged(Editable s) {}
-        });
-
-        Button search = button("SEARCH HOST YOUTUBE",accent);
-        search.setOnClickListener(v -> {
-            String query = searchInput.getText().toString().trim();
-
-            if (query.isEmpty()) {
-                Toast.makeText(this,"Enter a song or artist.",
-                    Toast.LENGTH_SHORT).show();
-                return;
-            }
-
-            requestRemoteSearch(query);
-        });
-
-        space(panelRoot,6);
-        panelRoot.addView(search);
-
-        space(panelRoot,12);
-        panelRoot.addView(text("SEARCH RESULTS",13,white,true));
-
-        results = new LinearLayout(this);
-        results.setOrientation(LinearLayout.VERTICAL);
-        panelRoot.addView(results);
-
-        Button refresh = button("REFRESH QUEUE",panel);
-        refresh.setOnClickListener(v ->
-            sendCommand("STATE_REQUEST"));
-        space(panelRoot,12);
-        panelRoot.addView(refresh);
 
         Button clear = button("CLEAR UPCOMING",panel);
         clear.setOnClickListener(v ->
@@ -319,22 +297,19 @@ public class RemoteActivity extends Activity {
                 .setTitle("Clear upcoming songs?")
                 .setMessage("Remove all upcoming songs from the Host?")
                 .setNegativeButton("CANCEL",null)
-                .setPositiveButton("CLEAR",
-                    (d,w) -> sendCommand("CLEAR_QUEUE"))
+                .setPositiveButton("CLEAR",(d,w) -> sendCommand("CLEAR_QUEUE"))
                 .show());
-        space(panelRoot,8);
+        space(panelRoot,12);
         panelRoot.addView(clear);
 
         Button disconnect = button("DISCONNECT",panel);
-        disconnect.setOnClickListener(v -> {
-            disconnectFromHost();
-        });
+        disconnect.setOnClickListener(v -> disconnectFromHost());
         space(panelRoot,8);
         panelRoot.addView(disconnect);
 
         new android.app.AlertDialog.Builder(this)
-            .setTitle("REMOTE CONTROLLER")
-            .setView(scroll)
+            .setTitle("REMOTE CONTROL")
+            .setView(panelRoot)
             .setNegativeButton("CLOSE",null)
             .show();
     }
@@ -471,8 +446,15 @@ public class RemoteActivity extends Activity {
                 ? new JSONArray() : message.optJSONArray("history");
             renderQueue(currentQueue);
             renderHistory(sessionHistory);
-            if (lastSearchResults != null) {
-                renderSearchResults(lastSearchResults);
+            if (lastSearchResults != null) renderSearchResults(lastSearchResults);
+            updateQueueToggle();
+            String recommendationKey =
+                (current == null ? "" : current.optString("id")) + "|" +
+                (receivedQueue == null || receivedQueue.length() < 2
+                    ? "" : receivedQueue.optJSONObject(1).optString("id"));
+            if (connected && !recommendationKey.equals(lastRecommendationKey)) {
+                lastRecommendationKey = recommendationKey;
+                requestRecommendations();
             }
             status.setText("STATE RECEIVED: " + receivedCount + " songs");
         }
@@ -489,8 +471,7 @@ public class RemoteActivity extends Activity {
 
         if ("SEARCH_RESULTS".equals(type)) {
             renderSearchResults(message.optJSONArray("items"));
-            status.setText(message.optString("message",
-                "Search complete."));
+            status.setText(message.optString("message","Search complete."));
         }
 
         if ("SEARCH_ERROR".equals(type)) {
@@ -634,6 +615,7 @@ public class RemoteActivity extends Activity {
         int count = queue == null ? 0 : queue.length();
 
         queueStatus.setText(count + " songs in queue");
+        updateQueueToggle();
 
         if (count == 0) {
             queueList.addView(
@@ -685,6 +667,25 @@ public class RemoteActivity extends Activity {
             rp.bottomMargin = dp(5);
             queueList.addView(row,rp);
         }
+    }
+
+    private void updateQueueToggle() {
+        if (queueToggleButton == null) return;
+        int count = currentQueue == null ? 0 : currentQueue.length();
+        queueToggleButton.setText("SONGS IN QUEUE  •  " + count +
+            (queueExpanded ? "  ▴" : "  ▾"));
+    }
+
+    private void requestRecommendations() {
+        if (!connected) return;
+        try {
+            JSONObject request = new JSONObject();
+            request.put("type","RECOMMEND");
+            send(request);
+            if (results != null && results.getChildCount() == 0) {
+                results.addView(text("Finding songs related to your session...",11,muted,false));
+            }
+        } catch (Exception ignored) {}
     }
 
     private boolean containsSongId(JSONArray songs, String id) {
@@ -818,6 +819,11 @@ public class RemoteActivity extends Activity {
 
         // Do not leave a previous host session visible after disconnect.
         renderHistory(new JSONArray());
+        currentQueue = new JSONArray();
+        sessionHistory = new JSONArray();
+        lastRecommendationKey = "";
+        if (queueList != null) queueList.removeAllViews();
+        updateQueueToggle();
 
         if (connectButton != null) {
             connectButton.setEnabled(true);
