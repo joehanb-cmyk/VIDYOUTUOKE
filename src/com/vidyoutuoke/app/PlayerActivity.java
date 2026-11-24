@@ -37,6 +37,7 @@ import java.io.InputStreamReader;
 public class PlayerActivity extends Activity {
 
     private LinearLayout root, drawerPanel, queueList, screen;
+    private LinearLayout playerHeader, playbackControls;
     private View drawerHandle;
     private WebView webView;
 
@@ -58,6 +59,7 @@ public class PlayerActivity extends Activity {
     private String lastRecordedVideoId = "";
     private boolean showingSearchResults = false;
     private boolean playWhenReady = false;
+    private boolean karaokeFullscreen = false;
 
     private final int bg = Color.rgb(12,10,38);
     private final int panel = Color.argb(150,42,48,105);
@@ -118,6 +120,8 @@ public class PlayerActivity extends Activity {
             WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
         buildInterface();
+        playWhenReady = true;
+        enterKaraokeFullscreen();
         startRemoteServer();
         saveQueue();
 
@@ -128,6 +132,46 @@ public class PlayerActivity extends Activity {
         }
 
         renderQueue();
+    }
+
+    private void applyImmersiveSystemUi() {
+        getWindow().getDecorView().setSystemUiVisibility(
+            View.SYSTEM_UI_FLAG_FULLSCREEN |
+            View.SYSTEM_UI_FLAG_HIDE_NAVIGATION |
+            View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY |
+            View.SYSTEM_UI_FLAG_LAYOUT_STABLE |
+            View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN |
+            View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+        );
+    }
+
+    private void enterKaraokeFullscreen() {
+        if (karaokeFullscreen) return;
+        karaokeFullscreen = true;
+        if (drawerPanel != null) drawerPanel.setVisibility(View.GONE);
+        if (drawerHandle != null) drawerHandle.setVisibility(View.GONE);
+        if (playerHeader != null) playerHeader.setVisibility(View.GONE);
+        if (nowPlaying != null) nowPlaying.setVisibility(View.GONE);
+        if (playbackControls != null) playbackControls.setVisibility(View.GONE);
+        if (root != null) {
+            root.setPadding(0,0,0,0);
+            root.setBackgroundColor(Color.BLACK);
+        }
+        applyImmersiveSystemUi();
+    }
+
+    private void exitKaraokeFullscreen() {
+        if (!karaokeFullscreen) return;
+        karaokeFullscreen = false;
+        if (playerHeader != null) playerHeader.setVisibility(View.VISIBLE);
+        if (nowPlaying != null) nowPlaying.setVisibility(View.VISIBLE);
+        if (playbackControls != null) playbackControls.setVisibility(View.VISIBLE);
+        if (root != null) {
+            root.setPadding(dp(12),dp(10),dp(12),dp(8));
+            root.setBackground(GlassTheme.background());
+        }
+        getWindow().getDecorView().setSystemUiVisibility(
+            View.SYSTEM_UI_FLAG_VISIBLE);
     }
 
     private void buildInterface() {
@@ -143,7 +187,8 @@ public class PlayerActivity extends Activity {
         root.setBackground(GlassTheme.background());
 
         // Header
-        LinearLayout header = new LinearLayout(this);
+        playerHeader = new LinearLayout(this);
+        LinearLayout header = playerHeader;
         header.setGravity(Gravity.CENTER_VERTICAL);
 
         Button back = new Button(this);
@@ -253,8 +298,12 @@ public class PlayerActivity extends Activity {
                 fullscreenView = null;
                 setContentView(screen);
 
-                getWindow().getDecorView().setSystemUiVisibility(
-                    View.SYSTEM_UI_FLAG_VISIBLE);
+                if (karaokeFullscreen) {
+                    applyImmersiveSystemUi();
+                } else {
+                    getWindow().getDecorView().setSystemUiVisibility(
+                        View.SYSTEM_UI_FLAG_VISIBLE);
+                }
 
                 if (fullscreenCallback != null) {
                     fullscreenCallback.onCustomViewHidden();
@@ -269,7 +318,8 @@ public class PlayerActivity extends Activity {
             new LinearLayout.LayoutParams(-1,0,1));
 
         // Playback controls
-        LinearLayout controls = new LinearLayout(this);
+        playbackControls = new LinearLayout(this);
+        LinearLayout controls = playbackControls;
         controls.setGravity(Gravity.CENTER);
         controls.setPadding(0,dp(4),0,dp(4));
 
@@ -1042,7 +1092,7 @@ public class PlayerActivity extends Activity {
             "player=new YT.Player('player',{" +
             "height:'100%',width:'100%'," +
             "videoId:'" + videoId + "'," +
-            "playerVars:{autoplay:0,controls:1,fs:1," +
+            "playerVars:{autoplay:1,controls:1,fs:1," +
             "playsinline:1,rel:0,enablejsapi:1," +
             "origin:'https://com.vidyoutuoke.app'}," +
             "events:{" +
@@ -1169,6 +1219,7 @@ public class PlayerActivity extends Activity {
 
         if (!showingSearchResults) renderQueue();
 
+        enterKaraokeFullscreen();
         if (playerReady) {
             webView.evaluateJavascript(
                 "loadNext(" + JSONObject.quote(id) + ");",
@@ -1726,6 +1777,8 @@ public class PlayerActivity extends Activity {
     public void onBackPressed() {
         if (fullscreenView != null) {
             chromeClient.onHideCustomView();
+        } else if (karaokeFullscreen) {
+            exitKaraokeFullscreen();
         } else if (drawerPanel != null &&
                    drawerPanel.getVisibility() == View.VISIBLE) {
             hideDrawer();
