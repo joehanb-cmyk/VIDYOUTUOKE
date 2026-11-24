@@ -452,15 +452,6 @@ public class PlayerActivity extends Activity {
             }
         });
 
-        Button apiSettingsButton = new Button(this);
-        apiSettingsButton.setText("YOUTUBE API KEY SETTINGS");
-        apiSettingsButton.setAllCaps(false);
-        apiSettingsButton.setTextSize(10);
-        apiSettingsButton.setOnClickListener(v ->
-            ApiKeySettings.show(this, false));
-        drawerPanel.addView(apiSettingsButton,
-            new LinearLayout.LayoutParams(-1,dp(40)));
-
         // List heading and return button
         LinearLayout listHeader = new LinearLayout(this);
         listHeader.setGravity(Gravity.CENTER_VERTICAL);
