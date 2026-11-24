@@ -25,7 +25,7 @@ public class RemoteActivity extends Activity {
 
     private EditText ipInput, portInput, pinInput, searchInput;
     private TextView status, currentSong, queueStatus;
-    private LinearLayout results, queueList;
+    private LinearLayout results, queueList, historyList;
     private LinearLayout suggestions;
     private Runnable suggestionTask;
     private Button connectButton;
@@ -170,6 +170,17 @@ public class RemoteActivity extends Activity {
         queueList = new LinearLayout(this);
         queueList.setOrientation(LinearLayout.VERTICAL);
         root.addView(queueList);
+
+        space(root,16);
+        root.addView(text("SONGS SUNG THIS SESSION",15,accent,true));
+        root.addView(text(
+            "Songs already played during this karaoke session",
+            11,muted,false));
+
+        historyList = new LinearLayout(this);
+        historyList.setOrientation(LinearLayout.VERTICAL);
+        root.addView(historyList);
+        renderHistory(new JSONArray());
 
         Button controllerButton = button("OPEN REMOTE CONTROLLER",accent);
         controllerButton.setOnClickListener(v -> showRemoteController());
@@ -451,6 +462,7 @@ public class RemoteActivity extends Activity {
                 : current.optString("title","Unknown song"));
 
             renderQueue(receivedQueue);
+            renderHistory(message.optJSONArray("history"));
             status.setText("STATE RECEIVED: " + receivedCount + " songs");
         }
 
@@ -566,6 +578,42 @@ public class RemoteActivity extends Activity {
                 p.topMargin = dp(4);
                 suggestions.addView(item, p);
             }
+        }
+    }
+
+    private void renderHistory(JSONArray history) {
+        if (historyList == null) return;
+
+        historyList.removeAllViews();
+        int count = history == null ? 0 : history.length();
+
+        if (count == 0) {
+            historyList.addView(
+                text("No songs sung yet",12,muted,false));
+            return;
+        }
+
+        for (int i = 0; i < count; i++) {
+            JSONObject song = history.optJSONObject(i);
+            if (song == null) continue;
+
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.VERTICAL);
+            row.setPadding(dp(10),dp(8),dp(10),dp(8));
+            row.setBackground(rounded(panel,8));
+            row.addView(text(
+                (i + 1) + ". " + song.optString("title","Unknown song"),
+                12,white,true));
+
+            String channel = song.optString("channel","");
+            if (!channel.isEmpty()) {
+                row.addView(text(channel,10,muted,false));
+            }
+
+            LinearLayout.LayoutParams p =
+                new LinearLayout.LayoutParams(-1,-2);
+            p.bottomMargin = dp(5);
+            historyList.addView(row,p);
         }
     }
 
