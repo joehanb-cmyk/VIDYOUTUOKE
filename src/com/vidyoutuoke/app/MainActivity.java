@@ -611,8 +611,12 @@ public class MainActivity extends Activity {
         String thumbnail = song.optString("thumbnail");
 
         LinearLayout card = new LinearLayout(this);
+        final boolean landscape =
+            getResources().getConfiguration().orientation ==
+                android.content.res.Configuration.ORIENTATION_LANDSCAPE;
+
         card.setOrientation(LinearLayout.HORIZONTAL);
-        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setGravity(landscape ? Gravity.TOP : Gravity.CENTER_VERTICAL);
         card.setPadding(dp(9),dp(9),dp(9),dp(9));
         card.setBackground(GlassTheme.glassPanel(dp(12), dp(1)));
 
@@ -625,7 +629,8 @@ public class MainActivity extends Activity {
         image.setBackground(rounded(Color.DKGRAY,8));
 
         card.addView(image,new LinearLayout.LayoutParams(
-            dp(105),dp(78)));
+            landscape ? dp(150) : dp(105),
+            landscape ? dp(100) : dp(78)));
 
         LinearLayout info = new LinearLayout(this);
         info.setOrientation(LinearLayout.VERTICAL);
@@ -640,6 +645,7 @@ public class MainActivity extends Activity {
 
         LinearLayout actions = new LinearLayout(this);
         actions.setOrientation(LinearLayout.HORIZONTAL);
+        actions.setGravity(Gravity.START);
 
         Button play = new Button(this);
         play.setText("PLAY");
@@ -658,21 +664,35 @@ public class MainActivity extends Activity {
         add.setBackground(rounded(
             alreadyQueued ? queuedColor : queueGreen,8));
 
-        actions.addView(play,new LinearLayout.LayoutParams(
-            0,dp(38),1));
+        if (landscape) {
+            // Keep action buttons compact on wide screens instead of
+            // stretching them across the entire result card.
+            actions.addView(play,new LinearLayout.LayoutParams(
+                dp(112),dp(40)));
 
-        LinearLayout.LayoutParams addParams =
-            new LinearLayout.LayoutParams(0,dp(38),1);
-        addParams.leftMargin = dp(5);
-        actions.addView(add,addParams);
+            LinearLayout.LayoutParams addParams =
+                new LinearLayout.LayoutParams(dp(122),dp(40));
+            addParams.leftMargin = dp(7);
+            actions.addView(add,addParams);
+        } else {
+            actions.addView(play,new LinearLayout.LayoutParams(
+                0,dp(38),1));
+
+            LinearLayout.LayoutParams addParams =
+                new LinearLayout.LayoutParams(0,dp(38),1);
+            addParams.leftMargin = dp(5);
+            actions.addView(add,addParams);
+        }
 
         LinearLayout.LayoutParams actionParams =
             new LinearLayout.LayoutParams(-1,-2);
         actionParams.topMargin = dp(4);
         info.addView(actions,actionParams);
 
-        card.addView(info,new LinearLayout.LayoutParams(
-            0,-2,1));
+        LinearLayout.LayoutParams infoParams =
+            new LinearLayout.LayoutParams(0,-2,1);
+        if (landscape) infoParams.leftMargin = dp(12);
+        card.addView(info,infoParams);
 
         play.setOnClickListener(v -> playNow(song));
         add.setOnClickListener(v -> {
