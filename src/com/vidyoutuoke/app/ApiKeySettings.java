@@ -72,7 +72,7 @@ public class ApiKeySettings {
 
         TextView guideText = new TextView(a);
         guideText.setText(Html.fromHtml(guideHtml, Html.FROM_HTML_MODE_LEGACY));
-        guideText.setTextColor(Color.DKGRAY);
+        guideText.setTextColor(Color.WHITE);
         guideText.setTextSize(15);
         guideText.setMovementMethod(LinkMovementMethod.getInstance());
         int pad = (int)(18 * a.getResources()
@@ -80,6 +80,7 @@ public class ApiKeySettings {
         guideText.setPadding(pad, pad, pad, pad);
 
         ScrollView scroll = new ScrollView(a);
+        scroll.setBackgroundColor(Color.TRANSPARENT);
         scroll.addView(guideText);
 
         AlertDialog dialog = new AlertDialog.Builder(a)
@@ -111,17 +112,21 @@ public class ApiKeySettings {
         int pad = (int)(16 * a.getResources()
             .getDisplayMetrics().density);
         layout.setPadding(pad,pad,pad,pad);
+        layout.setBackground(GlassTheme.glassPanel(pad, Math.max(1, pad / 18)));
 
         TextView info = new TextView(a);
         info.setText(
             "Enter your YouTube Data API v3 key.\n" +
             "The key is stored only on this device.");
-        info.setTextColor(Color.DKGRAY);
+        info.setTextColor(Color.WHITE);
         layout.addView(info);
 
         EditText input = new EditText(a);
         input.setSingleLine(true);
         input.setHint("Paste YouTube API key");
+        input.setTextColor(Color.WHITE);
+        input.setHintTextColor(Color.LTGRAY);
+        input.setBackground(GlassTheme.glassButton(pad / 2, Math.max(1, pad / 18)));
         input.setInputType(
             InputType.TYPE_CLASS_TEXT |
             InputType.TYPE_TEXT_VARIATION_PASSWORD);
@@ -132,6 +137,7 @@ public class ApiKeySettings {
 
         CheckBox reveal = new CheckBox(a);
         reveal.setText("Show API key");
+        reveal.setTextColor(Color.WHITE);
         reveal.setOnCheckedChangeListener((b, checked) -> {
             input.setInputType(InputType.TYPE_CLASS_TEXT |
                 (checked ? InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
@@ -143,6 +149,8 @@ public class ApiKeySettings {
         Button guide = new Button(a);
         guide.setText("HOW TO GET A YOUTUBE API KEY");
         guide.setAllCaps(false);
+        guide.setTextColor(Color.WHITE);
+        guide.setBackground(GlassTheme.glassButton(pad / 2, Math.max(1, pad / 18)));
         guide.setOnClickListener(v -> showGuide(a));
         layout.addView(guide);
 
@@ -255,5 +263,9 @@ public class ApiKeySettings {
         });
 
         dialog.show();
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(
+                GlassTheme.glassPanel(pad, Math.max(1, pad / 18)));
+        }
     }
 }
