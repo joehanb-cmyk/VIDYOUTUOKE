@@ -111,6 +111,9 @@ public class PlayerActivity extends Activity {
             return;
         }
 
+        // A new PlayerActivity means a new karaoke session.
+        SongCatalog.startSession(this);
+
         getWindow().addFlags(
             WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
@@ -942,6 +945,7 @@ public class PlayerActivity extends Activity {
             state.put("type", "STATE");
             state.put("playing", isPlaying);
             state.put("queue", queue);
+            state.put("history", SongCatalog.getSessionHistory(this));
 
             JSONObject current = queue.optJSONObject(0);
 
@@ -1120,6 +1124,7 @@ public class PlayerActivity extends Activity {
             updatePlayButton();
             showingSearchResults = false;
             changingTrack = false;
+            SongCatalog.clearSessionHistory(this);
             sendRemoteState();
             return;
         }
@@ -1697,6 +1702,9 @@ public class PlayerActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        // Session-only records must not survive closing the player/app.
+        SongCatalog.clearSessionHistory(this);
+
         if (remoteServer != null) {
             remoteServer.stop();
             remoteServer = null;
