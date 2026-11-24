@@ -29,6 +29,8 @@ public class MainActivity extends Activity {
     private final int bg = Color.rgb(18,18,25);
     private final int panel = Color.rgb(32,32,43);
     private final int accent = Color.rgb(255,65,90);
+    private final int queueGreen = Color.rgb(36,160,88);
+    private final int queuedColor = Color.rgb(45,105,75);
     private final int white = Color.WHITE;
     private final int muted = Color.rgb(170,170,185);
 
@@ -87,6 +89,9 @@ public class MainActivity extends Activity {
         queueButton.setTextColor(white);
         queueButton.setTextSize(11);
         queueButton.setAllCaps(false);
+        queueButton.setText("QUEUE (0)");
+        queueButton.setTextColor(white);
+        queueButton.setBackground(rounded(queueGreen,10));
         queueButton.setOnClickListener(v -> showQueueDialog());
 
         header.addView(queueButton,
@@ -292,14 +297,14 @@ public class MainActivity extends Activity {
         return song;
     }
 
-    private void addToQueue(JSONObject song) {
+    private boolean addToQueue(JSONObject song) {
         JSONArray queue = loadQueue();
         String id = song.optString("id");
 
         if (containsSong(queue,id)) {
             Toast.makeText(this,
                 "Already in queue.",Toast.LENGTH_SHORT).show();
-            return;
+            return false;
         }
 
         queue.put(song);
@@ -308,6 +313,7 @@ public class MainActivity extends Activity {
 
         Toast.makeText(this,
             "Added to queue!",Toast.LENGTH_SHORT).show();
+        return true;
     }
 
     private void playNow(JSONObject selected) {
@@ -633,6 +639,10 @@ public class MainActivity extends Activity {
         add.setTextSize(10);
         add.setAllCaps(false);
         add.setTextColor(white);
+        boolean alreadyQueued = containsSong(loadQueue(), id);
+        add.setText(alreadyQueued ? "QUEUED ✓" : "+ QUEUE");
+        add.setBackground(rounded(
+            alreadyQueued ? queuedColor : queueGreen,8));
 
         actions.addView(play,new LinearLayout.LayoutParams(
             0,dp(38),1));
@@ -651,7 +661,12 @@ public class MainActivity extends Activity {
             0,-2,1));
 
         play.setOnClickListener(v -> playNow(song));
-        add.setOnClickListener(v -> addToQueue(song));
+        add.setOnClickListener(v -> {
+            if (addToQueue(song)) {
+                add.setText("QUEUED ✓");
+                add.setBackground(rounded(queuedColor,8));
+            }
+        });
 
         results.addView(card,cardParams);
 
