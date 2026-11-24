@@ -277,6 +277,8 @@ public class PlayerActivity extends Activity {
         previous.setText("PREVIOUS");
         previous.setAllCaps(false);
         previous.setTextSize(10);
+        previous.setTextColor(white);
+        previous.setBackground(GlassTheme.glassButton(dp(10), dp(1)));
         previous.setOnClickListener(v -> playPrevious());
 
         playPauseButton = new Button(this);
@@ -291,6 +293,8 @@ public class PlayerActivity extends Activity {
         next.setText("PLAY NEXT");
         next.setAllCaps(false);
         next.setTextSize(10);
+        next.setTextColor(white);
+        next.setBackground(GlassTheme.glassButton(dp(10), dp(1)));
         next.setOnClickListener(v -> playNext());
 
         controls.addView(previous,
@@ -1627,7 +1631,8 @@ public class PlayerActivity extends Activity {
         play.setAllCaps(false);
         play.setTextSize(9);
         play.setTextColor(white);
-        play.setBackground(rounded(accent,8));
+        play.setTextColor(white);
+        play.setBackground(GlassTheme.neonButton(dp(8)));
 
         play.setOnClickListener(v -> playNow(song));
 
@@ -1636,7 +1641,8 @@ public class PlayerActivity extends Activity {
         reserve.setAllCaps(false);
         reserve.setTextSize(9);
         reserve.setTextColor(white);
-        reserve.setBackground(rounded(panel,8));
+        reserve.setTextColor(white);
+        reserve.setBackground(GlassTheme.glassButton(dp(8), dp(1)));
 
         reserve.setOnClickListener(v -> {
             boolean added = addSongToQueue(song);
