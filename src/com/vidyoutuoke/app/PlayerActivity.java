@@ -683,6 +683,25 @@ public class PlayerActivity extends Activity {
                 break;
             }
 
+            case "RECOMMEND": {
+                StringBuilder context = new StringBuilder();
+                int contextCount = Math.min(queue.length(), 3);
+                for (int i = 0; i < contextCount; i++) {
+                    JSONObject queuedSong = queue.optJSONObject(i);
+                    if (queuedSong == null) continue;
+                    String title = queuedSong.optString("title","").trim();
+                    if (title.isEmpty()) continue;
+                    if (context.length() > 0) context.append(" ");
+                    context.append(title);
+                }
+
+                String recommendationQuery = context.length() == 0
+                    ? "popular karaoke songs OPM English classics"
+                    : "songs similar to " + context.toString() + " karaoke";
+                searchRemoteVideos(recommendationQuery);
+                break;
+            }
+
             case "SEARCH": {
                 String query = message.optString("query");
 
