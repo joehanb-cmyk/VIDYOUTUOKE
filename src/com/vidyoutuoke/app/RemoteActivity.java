@@ -44,13 +44,13 @@ public class RemoteActivity extends Activity {
     private final Handler handler =
         new Handler(Looper.getMainLooper());
 
-    private final int bg = Color.rgb(18,18,25);
-    private final int panel = Color.rgb(32,32,43);
-    private final int accent = Color.rgb(255,65,90);
-    private final int queueGreen = Color.rgb(36,160,88);
-    private final int queuedColor = Color.rgb(45,105,75);
+    private final int bg = Color.rgb(12,10,38);
+    private final int panel = Color.argb(150,42,48,105);
+    private final int accent = Color.rgb(183,74,255);
+    private final int queueGreen = Color.rgb(0,190,155);
+    private final int queuedColor = Color.rgb(0,120,115);
     private final int white = Color.WHITE;
-    private final int muted = Color.rgb(170,170,185);
+    private final int muted = Color.rgb(190,190,220);
 
     private int dp(int value) {
         return (int)(value *
@@ -59,9 +59,9 @@ public class RemoteActivity extends Activity {
 
     private GradientDrawable rounded(int color,int radius) {
         GradientDrawable d = new GradientDrawable();
-        d.setColor(color);
-        d.setCornerRadius(dp(radius));
-        return d;
+        if (color == accent) return GlassTheme.neonButton(dp(radius));
+        if (color == bg) return GlassTheme.glassButton(dp(radius), dp(1));
+        return GlassTheme.glassPanel(dp(radius), dp(1));
     }
 
     private TextView text(String value,int size,int color,
@@ -80,7 +80,15 @@ public class RemoteActivity extends Activity {
         b.setTextColor(white);
         b.setTextSize(12);
         b.setAllCaps(false);
-        b.setBackground(rounded(color,9));
+        if (color == accent) b.setBackground(GlassTheme.neonButton(dp(9)));
+        else if (color == queueGreen || color == queuedColor) {
+            GradientDrawable green = new GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[] {Color.rgb(0,135,130), Color.rgb(0,195,155)});
+            green.setCornerRadius(dp(9));
+            green.setStroke(1, Color.argb(180,170,255,230));
+            b.setBackground(green);
+        } else b.setBackground(GlassTheme.glassButton(dp(9), dp(1)));
         return b;
     }
 
@@ -92,7 +100,7 @@ public class RemoteActivity extends Activity {
         e.setHintTextColor(muted);
         e.setHint(hint);
         e.setPadding(dp(12),0,dp(12),0);
-        e.setBackground(rounded(panel,9));
+        e.setBackground(GlassTheme.glassPanel(dp(9), dp(1)));
         return e;
     }
 
@@ -113,7 +121,7 @@ public class RemoteActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(16),dp(16),dp(16),dp(18));
-        root.setBackgroundColor(bg);
+        root.setBackground(GlassTheme.background());
 
         scroll.addView(root);
         setContentView(scroll);
@@ -121,7 +129,7 @@ public class RemoteActivity extends Activity {
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
 
-        TextView logo = text("VIDYOUTUOKE",22,accent,true);
+        TextView logo = text("🎤 VIDYOUTUOKE",22,Color.rgb(225,205,255),true);
         header.addView(logo,new LinearLayout.LayoutParams(0,dp(45),1));
 
         Button back = button("BACK",panel);
@@ -135,6 +143,8 @@ public class RemoteActivity extends Activity {
 
         connectionPanel = new LinearLayout(this);
         connectionPanel.setOrientation(LinearLayout.VERTICAL);
+        connectionPanel.setPadding(dp(12),dp(12),dp(12),dp(12));
+        connectionPanel.setBackground(GlassTheme.glassPanel(dp(14), dp(1)));
         connectionPanel.setTag("connection_panel");
         root.addView(connectionPanel);
 
@@ -159,6 +169,8 @@ public class RemoteActivity extends Activity {
 
         status = text("NOT CONNECTED",12,muted,true);
         status.setGravity(Gravity.CENTER);
+        status.setBackground(GlassTheme.glassButton(dp(10), dp(1)));
+        status.setPadding(dp(10),dp(8),dp(10),dp(8));
         space(root,8);
         root.addView(status);
 
@@ -269,8 +281,9 @@ public class RemoteActivity extends Activity {
         LinearLayout panelRoot = new LinearLayout(this);
         panelRoot.setOrientation(LinearLayout.VERTICAL);
         panelRoot.setPadding(dp(14),dp(12),dp(14),dp(16));
-        panelRoot.setBackgroundColor(bg);
+        panelRoot.setBackground(GlassTheme.background());
 
+        panelRoot.setPadding(dp(16),dp(16),dp(16),dp(16));
         panelRoot.addView(text("PLAYBACK CONTROLS",14,accent,true));
         space(panelRoot,8);
         LinearLayout controls = new LinearLayout(this);
@@ -530,7 +543,7 @@ public class RemoteActivity extends Activity {
                     12, white, false);
 
                 item.setPadding(dp(10), dp(9), dp(10), dp(9));
-                item.setBackground(rounded(panel, 7));
+                item.setBackground(GlassTheme.glassButton(dp(8), dp(1)));
                 item.setOnClickListener(v -> {
                     searchInput.setText(selected);
                     searchInput.setSelection(
@@ -592,7 +605,7 @@ public class RemoteActivity extends Activity {
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.VERTICAL);
             row.setPadding(dp(10),dp(8),dp(10),dp(8));
-            row.setBackground(rounded(panel,8));
+            row.setBackground(GlassTheme.glassPanel(dp(9), dp(1)));
             row.addView(text(
                 (i + 1) + ". " + song.optString("title","Unknown song"),
                 12,white,true));
@@ -714,7 +727,7 @@ public class RemoteActivity extends Activity {
             LinearLayout card = new LinearLayout(this);
             card.setOrientation(LinearLayout.VERTICAL);
             card.setPadding(dp(9),dp(8),dp(9),dp(8));
-            card.setBackground(rounded(panel,10));
+            card.setBackground(GlassTheme.glassPanel(dp(12), dp(1)));
 
             TextView title = text(
                 song.optString("title"),13,white,true);
