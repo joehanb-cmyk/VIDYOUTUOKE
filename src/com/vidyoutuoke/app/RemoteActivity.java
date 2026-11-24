@@ -120,14 +120,6 @@ public class RemoteActivity extends Activity {
         back.setOnClickListener(v -> finish());
         header.addView(back,new LinearLayout.LayoutParams(dp(75),dp(42)));
 
-        Button apiSettingsButton = button("API KEY",panel);
-        apiSettingsButton.setOnClickListener(v ->
-            ApiKeySettings.show(this, false));
-        LinearLayout.LayoutParams apiParams =
-            new LinearLayout.LayoutParams(dp(82),dp(42));
-        apiParams.leftMargin = dp(4);
-        header.addView(apiSettingsButton,apiParams);
-
         root.addView(header);
 
         root.addView(text("REMOTE MODE",13,muted,true));
