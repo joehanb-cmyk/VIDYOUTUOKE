@@ -102,7 +102,8 @@ public class MainActivity extends Activity {
         remoteButton.setTextColor(white);
         remoteButton.setTextSize(10);
         remoteButton.setAllCaps(false);
-        remoteButton.setBackground(GlassTheme.glassButton(dp(10), dp(1)));\n        remoteButton.setOnClickListener(v -> {
+        remoteButton.setBackground(GlassTheme.glassButton(dp(10), dp(1)));
+        remoteButton.setOnClickListener(v -> {
             Intent intent = new Intent(
                 MainActivity.this, RemoteActivity.class);
             startActivity(intent);
@@ -118,7 +119,8 @@ public class MainActivity extends Activity {
         apiSettingsButton.setTextColor(white);
         apiSettingsButton.setTextSize(9);
         apiSettingsButton.setAllCaps(false);
-        apiSettingsButton.setBackground(GlassTheme.glassButton(dp(10), dp(1)));\n        apiSettingsButton.setOnClickListener(v ->
+        apiSettingsButton.setBackground(GlassTheme.glassButton(dp(10), dp(1)));
+        apiSettingsButton.setOnClickListener(v ->
             ApiKeySettings.show(this, false));
 
         LinearLayout.LayoutParams apiParams =
