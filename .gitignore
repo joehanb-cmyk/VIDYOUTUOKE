@@ -1,0 +1,40 @@
+# Android build outputs
+build/
+*.apk
+*.aab
+*.dex
+*.class
+*.idsig
+
+# Signing credentials
+*.jks
+*.keystore
+*.p12
+*.pfx
+keystore/
+
+# Local secrets and configuration
+local.properties
+.env
+.env.*
+secrets/
+credentials/
+
+# Backups
+backup/
+backups/
+*.bak
+*.bak_*
+*.backup*
+*.queue-backup
+*.before-*
+
+# IDE and temporary files
+.idea/
+.gradle/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Generated APK output
+output/

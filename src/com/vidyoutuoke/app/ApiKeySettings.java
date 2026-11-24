@@ -1,0 +1,225 @@
+package com.vidyoutuoke.app;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.net.Uri;
+import android.graphics.Color;
+import android.text.InputType;
+import android.view.View;
+import android.widget.*;
+
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.net.URLEncoder;
+
+public class ApiKeySettings {
+
+    private static final String PREFS = "vidyoutuoke_settings";
+    private static final String KEY = "youtube_api_key";
+    private static final String PACKAGE = "com.vidyoutuoke.app";
+    private static final String CERT =
+        "D5:7B:7E:23:8A:18:6B:02:B5:16:54:05:4C:E1:8F:10:FE:68:06:F2";
+
+    private static final String CONSOLE =
+        "https://console.cloud.google.com/";
+    private static final String ENABLE =
+        "https://console.cloud.google.com/apis/library/youtube.googleapis.com";
+    private static final String CREDENTIALS =
+        "https://console.cloud.google.com/apis/credentials";
+
+    public static String getKey(Activity a) {
+        return a.getSharedPreferences(PREFS, Activity.MODE_PRIVATE)
+            .getString(KEY, "");
+    }
+
+    private static void open(Activity a, String url) {
+        try {
+            a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url)));
+        } catch (Exception e) {
+            Toast.makeText(a, "Unable to open browser.",
+                Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    public static void showGuide(Activity a) {
+        String guide =
+            "HOW TO GET YOUR YOUTUBE API KEY\n\n" +
+            "1. Open Google Cloud Console and sign in.\n" +
+            "2. Create or select a Google Cloud project.\n" +
+            "3. Enable YouTube Data API v3.\n" +
+            "4. Open Credentials and select Create Credentials > API key.\n" +
+            "5. Copy your API key and return to VIDYOUTUOKE.\n\n" +
+            "IMPORTANT: For Android app restrictions, use:\n" +
+            "Package: " + PACKAGE + "\n" +
+            "SHA-1: " + CERT + "\n\n" +
+            "Also restrict the key to YouTube Data API v3.";
+
+        new AlertDialog.Builder(a)
+            .setTitle("Google Cloud Setup Guide")
+            .setMessage(guide)
+            .setPositiveButton("OPEN CLOUD CONSOLE",
+                (d,w) -> open(a, CONSOLE))
+            .setNeutralButton("ENABLE YOUTUBE API",
+                (d,w) -> open(a, ENABLE))
+            .setNegativeButton("CREDENTIALS",
+                (d,w) -> open(a, CREDENTIALS))
+            .show();
+    }
+
+    public static void show(Activity a, boolean mandatory) {
+        SharedPreferences prefs =
+            a.getSharedPreferences(PREFS, Activity.MODE_PRIVATE);
+
+        LinearLayout layout = new LinearLayout(a);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        int pad = (int)(16 * a.getResources()
+            .getDisplayMetrics().density);
+        layout.setPadding(pad,pad,pad,pad);
+
+        TextView info = new TextView(a);
+        info.setText(
+            "Enter your YouTube Data API v3 key.\n" +
+            "The key is stored only on this device.");
+        info.setTextColor(Color.DKGRAY);
+        layout.addView(info);
+
+        EditText input = new EditText(a);
+        input.setSingleLine(true);
+        input.setHint("Paste YouTube API key");
+        input.setInputType(
+            InputType.TYPE_CLASS_TEXT |
+            InputType.TYPE_TEXT_VARIATION_PASSWORD);
+
+        String old = prefs.getString(KEY, "");
+        if (!old.isEmpty()) input.setText(old);
+        layout.addView(input);
+
+        CheckBox reveal = new CheckBox(a);
+        reveal.setText("Show API key");
+        reveal.setOnCheckedChangeListener((b, checked) -> {
+            input.setInputType(InputType.TYPE_CLASS_TEXT |
+                (checked ? InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+                         : InputType.TYPE_TEXT_VARIATION_PASSWORD));
+            input.setSelection(input.getText().length());
+        });
+        layout.addView(reveal);
+
+        Button guide = new Button(a);
+        guide.setText("HOW TO GET A YOUTUBE API KEY");
+        guide.setAllCaps(false);
+        guide.setOnClickListener(v -> showGuide(a));
+        layout.addView(guide);
+
+        AlertDialog dialog = new AlertDialog.Builder(a)
+            .setTitle("YouTube API Key Settings")
+            .setView(layout)
+            .setPositiveButton("VALIDATE & SAVE", null)
+            .setNegativeButton(mandatory ? " " : "CANCEL", null)
+            .setNeutralButton(old.isEmpty() ? " " : "REMOVE KEY", null)
+            .create();
+
+        if (mandatory) dialog.setCancelable(false);
+
+        dialog.setOnShowListener(ignored -> {
+            Button save = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+            Button cancel = dialog.getButton(AlertDialog.BUTTON_NEGATIVE);
+            Button remove = dialog.getButton(AlertDialog.BUTTON_NEUTRAL);
+
+            if (mandatory) {
+                cancel.setVisibility(View.GONE);
+            } else {
+                cancel.setOnClickListener(v -> dialog.dismiss());
+            }
+
+            if (old.isEmpty()) {
+                remove.setVisibility(View.GONE);
+            } else {
+                remove.setOnClickListener(v -> {
+                    prefs.edit().remove(KEY).apply();
+                    Toast.makeText(a, "API key removed.",
+                        Toast.LENGTH_SHORT).show();
+                    dialog.dismiss();
+                });
+            }
+
+            save.setOnClickListener(v -> {
+                String value = input.getText().toString().trim();
+
+                if (value.isEmpty()) {
+                    input.setError("API key is required.");
+                    return;
+                }
+
+                save.setEnabled(false);
+                save.setText("VALIDATING...");
+
+                new Thread(() -> {
+                    boolean valid = false;
+                    String error = "Unable to validate API key.";
+
+                    HttpURLConnection connection = null;
+                    try {
+                        String encoded = URLEncoder.encode(value, "UTF-8");
+                        URL url = new URL(
+                            "https://www.googleapis.com/youtube/v3/" +
+                            "i18nLanguages?part=snippet&hl=en&key=" +
+                            encoded);
+
+                        connection =
+                            (HttpURLConnection)url.openConnection();
+                        connection.setRequestMethod("GET");
+                        connection.setConnectTimeout(12000);
+                        connection.setReadTimeout(12000);
+                        connection.setRequestProperty(
+                            "X-Android-Package", PACKAGE);
+                        connection.setRequestProperty(
+                            "X-Android-Cert", CERT.replace(":", ""));
+
+                        int code = connection.getResponseCode();
+                        valid = (code >= 200 && code < 300);
+
+                        if (!valid) {
+                            error = "Google rejected the key (HTTP " +
+                                code + "). Check API restrictions and " +
+                                "YouTube Data API v3.";
+                        }
+                    } catch (Exception e) {
+                        error = "Network error. Check your internet " +
+                            "connection and try again.";
+                    } finally {
+                        if (connection != null) connection.disconnect();
+                    }
+
+                    final boolean result = valid;
+                    final String message = error;
+
+                    if (!a.isFinishing()) {
+                        a.runOnUiThread(() -> {
+                            if (a.isFinishing()) return;
+
+                            if (result) {
+                                prefs.edit().putString(KEY, value).apply();
+                                Toast.makeText(a,
+                                    "API key validated and saved!",
+                                    Toast.LENGTH_LONG).show();
+                                dialog.dismiss();
+                            } else {
+                                save.setEnabled(true);
+                                save.setText("VALIDATE & SAVE");
+                                new AlertDialog.Builder(a)
+                                    .setTitle("API Key Validation Failed")
+                                    .setMessage(message)
+                                    .setPositiveButton("OK", null)
+                                    .show();
+                            }
+                        });
+                    }
+                }).start();
+            });
+        });
+
+        dialog.show();
+    }
+}
