@@ -7,6 +7,8 @@ import android.content.SharedPreferences;
 import android.net.Uri;
 import android.graphics.Color;
 import android.text.InputType;
+import android.text.Html;
+import android.text.method.LinkMovementMethod;
 import android.view.View;
 import android.widget.*;
 
@@ -44,31 +46,67 @@ public class ApiKeySettings {
     }
 
     public static void showGuide(Activity a) {
-        String guide =
-            "HOW TO GET YOUR YOUTUBE API KEY\n\n" +
-            "1. Open Google Cloud Console and sign in.\n" +
-            "2. Create or select a Google Cloud project.\n" +
-            "3. Enable YouTube Data API v3.\n" +
-            "4. Open Credentials and select Create Credentials > API key.\n" +
-            "5. Copy your API key and return to VIDYOUTUOKE.\n\n" +
-            "IMPORTANT: For Android app restrictions, use:\n" +
-            "Package: " + PACKAGE + "\n" +
-            "SHA-1: " + CERT + "\n\n" +
-            "Also restrict the key to YouTube Data API v3.";
+        showGuide(a, null);
+    }
 
-        new AlertDialog.Builder(a)
-            .setTitle("Google Cloud Setup Guide")
-            .setMessage(guide)
-            .setPositiveButton("OPEN CLOUD CONSOLE",
-                (d,w) -> open(a, CONSOLE))
-            .setNeutralButton("ENABLE YOUTUBE API",
-                (d,w) -> open(a, ENABLE))
-            .setNegativeButton("CREDENTIALS",
-                (d,w) -> open(a, CREDENTIALS))
+    private static void showGuide(Activity a, Runnable onContinue) {
+        String guideHtml =
+            "<b>STEP 1 — Get your YouTube API Key</b><br>" +
+            "Open Google Cloud Console and sign in with your Google account. " +
+            "Create a new Google Cloud project or select an existing project. " +
+            "Make sure the correct project is selected.<br>" +
+            "<a href='" + CONSOLE + "'>" + CONSOLE + "</a><br><br>" +
+
+            "<b>STEP 2 — Enable YouTube Data API v3</b><br>" +
+            "Open the YouTube Data API v3 page, select your project, then " +
+            "press Enable and wait for it to finish.<br>" +
+            "<a href='" + ENABLE + "'>" + ENABLE + "</a><br><br>" +
+
+            "<b>STEP 3 — Create and secure your API Key</b><br>" +
+            "Open Credentials, press + CREATE CREDENTIALS, choose API key, " +
+            "then wait for Google to generate your key. Copy the API key.<br>" +
+            "Open the key's settings and choose Restrict key. Under API " +
+            "restrictions, select YouTube Data API v3, then press Save.<br>" +
+            "<a href='" + CREDENTIALS + "'>" + CREDENTIALS + "</a><br><br>" +
+
+            "<b>STEP 4 — Enter your API Key</b><br>" +
+            "Return to VIDYOUTUOKE, paste your API key in the field on the " +
+            "next screen, then tap VALIDATE &amp; SAVE. After it is saved, " +
+            "test it by searching for a karaoke song.";
+
+        TextView guideText = new TextView(a);
+        guideText.setText(Html.fromHtml(guideHtml, Html.FROM_HTML_MODE_LEGACY));
+        guideText.setTextColor(Color.DKGRAY);
+        guideText.setTextSize(15);
+        guideText.setMovementMethod(LinkMovementMethod.getInstance());
+        int pad = (int)(18 * a.getResources()
+            .getDisplayMetrics().density);
+        guideText.setPadding(pad, pad, pad, pad);
+
+        ScrollView scroll = new ScrollView(a);
+        scroll.addView(guideText);
+
+        AlertDialog dialog = new AlertDialog.Builder(a)
+            .setTitle("YouTube API Key Setup")
+            .setView(scroll)
+            .setPositiveButton(onContinue == null ? "DONE" : "CONTINUE",
+                (d, w) -> {
+                    if (onContinue != null && !a.isFinishing()) {
+                        onContinue.run();
+                    }
+                })
             .show();
     }
 
     public static void show(Activity a, boolean mandatory) {
+        if (mandatory) {
+            showGuide(a, () -> showKeyEntry(a, true));
+        } else {
+            showKeyEntry(a, false);
+        }
+    }
+
+    private static void showKeyEntry(Activity a, boolean mandatory) {
         SharedPreferences prefs =
             a.getSharedPreferences(PREFS, Activity.MODE_PRIVATE);
 
