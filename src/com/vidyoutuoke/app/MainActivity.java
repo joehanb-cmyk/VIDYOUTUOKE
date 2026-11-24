@@ -80,7 +80,7 @@ public class MainActivity extends Activity {
         header.setGravity(Gravity.CENTER_VERTICAL);
 
         TextView logo = makeText(
-            "VIDYOUTUOKE",24,accent,true);
+            "🎤 VIDYOUTUOKE",23,Color.rgb(225,205,255),true);
 
         header.addView(logo,new LinearLayout.LayoutParams(
             0,dp(45),1));
