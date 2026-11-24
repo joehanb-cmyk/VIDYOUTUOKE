@@ -59,11 +59,11 @@ public class PlayerActivity extends Activity {
     private boolean showingSearchResults = false;
     private boolean playWhenReady = false;
 
-    private final int bg = Color.rgb(18,18,25);
-    private final int panel = Color.rgb(32,32,43);
+    private final int bg = Color.rgb(12,10,38);
+    private final int panel = Color.argb(150,42,48,105);
     private final int white = Color.WHITE;
-    private final int accent = Color.rgb(255,65,90);
-    private final int muted = Color.rgb(170,170,185);
+    private final int accent = Color.rgb(183,74,255);
+    private final int muted = Color.rgb(190,190,220);
 
     private int dp(int value) {
         return (int)(value *
@@ -85,9 +85,9 @@ public class PlayerActivity extends Activity {
 
     private GradientDrawable rounded(int color,int radius) {
         GradientDrawable d = new GradientDrawable();
-        d.setColor(color);
-        d.setCornerRadius(dp(radius));
-        return d;
+        if (color == accent) return GlassTheme.neonButton(dp(radius));
+        if (color == bg) return GlassTheme.glassButton(dp(radius), dp(1));
+        return GlassTheme.glassPanel(dp(radius), dp(1));
     }
 
     private SharedPreferences prefs() {
@@ -134,13 +134,13 @@ public class PlayerActivity extends Activity {
 
         screen = new LinearLayout(this);
         screen.setOrientation(LinearLayout.HORIZONTAL);
-        screen.setBackgroundColor(bg);
+        screen.setBackground(GlassTheme.background());
 
         // MAIN PLAYER
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(12),dp(10),dp(12),dp(8));
-        root.setBackgroundColor(bg);
+        root.setBackground(GlassTheme.background());
 
         // Header
         LinearLayout header = new LinearLayout(this);
@@ -150,13 +150,15 @@ public class PlayerActivity extends Activity {
         back.setText("BACK");
         back.setAllCaps(false);
         back.setTextSize(10);
+        back.setBackground(GlassTheme.glassButton(dp(10), dp(1)));
+        back.setTextColor(white);
         back.setOnClickListener(v -> finish());
 
         header.addView(back,
             new LinearLayout.LayoutParams(dp(68),dp(40)));
 
         TextView logo = makeText(
-            "VIDYOUTUOKE",19,accent,true);
+            "🎤 VIDYOUTUOKE",19,Color.rgb(225,205,255),true);
         logo.setGravity(Gravity.CENTER);
 
         header.addView(logo,
@@ -167,7 +169,7 @@ public class PlayerActivity extends Activity {
         openDrawer.setTextSize(24);
         openDrawer.setTextColor(white);
         openDrawer.setAllCaps(false);
-        openDrawer.setBackground(rounded(accent,12));
+        openDrawer.setBackground(GlassTheme.neonButton(dp(12)));
         openDrawer.setOnClickListener(v -> showDrawer());
 
         header.addView(openDrawer,
@@ -177,6 +179,8 @@ public class PlayerActivity extends Activity {
         remoteButton.setText("REMOTE");
         remoteButton.setAllCaps(false);
         remoteButton.setTextSize(9);
+        remoteButton.setBackground(GlassTheme.glassButton(dp(10), dp(1)));
+        remoteButton.setTextColor(white);
         remoteButton.setOnClickListener(v -> showRemoteDialog());
 
         LinearLayout.LayoutParams remoteParams =
@@ -280,7 +284,7 @@ public class PlayerActivity extends Activity {
         playPauseButton.setTextColor(white);
         playPauseButton.setAllCaps(false);
         playPauseButton.setTextSize(14);
-        playPauseButton.setBackground(rounded(accent,12));
+        playPauseButton.setBackground(GlassTheme.neonButton(dp(12)));
         playPauseButton.setOnClickListener(v -> togglePlayback());
 
         Button next = new Button(this);
@@ -349,7 +353,7 @@ public class PlayerActivity extends Activity {
         drawerPanel.setOrientation(LinearLayout.VERTICAL);
         drawerPanel.setPadding(
             dp(12),dp(12),dp(12),dp(12));
-        drawerPanel.setBackgroundColor(panel);
+        drawerPanel.setBackground(GlassTheme.glassPanel(dp(16), dp(1)));
         drawerPanel.setElevation(dp(18));
         drawerPanel.setVisibility(View.GONE);
 
@@ -367,6 +371,7 @@ public class PlayerActivity extends Activity {
         close.setText("X");
         close.setTextColor(white);
         close.setAllCaps(false);
+        close.setBackground(GlassTheme.glassButton(dp(9), dp(1)));
         close.setOnClickListener(v -> hideDrawer());
 
         drawerHeader.addView(close,
@@ -387,7 +392,7 @@ public class PlayerActivity extends Activity {
             EditorInfo.IME_ACTION_SEARCH);
         searchInput.setPadding(
             dp(12),0,dp(12),0);
-        searchInput.setBackground(rounded(bg,10));
+        searchInput.setBackground(GlassTheme.glassPanel(dp(10), dp(1)));
 
         LinearLayout.LayoutParams inputParams =
             new LinearLayout.LayoutParams(-1,dp(48));
@@ -424,6 +429,8 @@ public class PlayerActivity extends Activity {
         searchButton.setText("SEARCH");
         searchButton.setAllCaps(false);
         searchButton.setTextSize(11);
+        searchButton.setBackground(GlassTheme.neonButton(dp(10)));
+        searchButton.setTextColor(white);
         searchButton.setOnClickListener(v -> {
             String q = searchInput.getText()
                 .toString().trim();
@@ -442,7 +449,7 @@ public class PlayerActivity extends Activity {
         refreshSearchButton.setAllCaps(false);
         refreshSearchButton.setTextSize(10);
         refreshSearchButton.setTextColor(muted);
-        refreshSearchButton.setBackground(rounded(bg,9));
+        refreshSearchButton.setBackground(GlassTheme.glassButton(dp(9), dp(1)));
 
         drawerPanel.addView(refreshSearchButton,
             new LinearLayout.LayoutParams(-1,dp(38)));
@@ -469,6 +476,8 @@ public class PlayerActivity extends Activity {
         backToQueue.setText("BACK TO QUEUE");
         backToQueue.setAllCaps(false);
         backToQueue.setTextSize(9);
+        backToQueue.setBackground(GlassTheme.glassButton(dp(9), dp(1)));
+        backToQueue.setTextColor(white);
         backToQueue.setOnClickListener(v -> {
             showingSearchResults = false;
             renderQueue();
