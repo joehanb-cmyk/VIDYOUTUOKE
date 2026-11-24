@@ -18,6 +18,7 @@ public final class SongCatalog {
     private static final String CACHE = "search_cache";
     private static final String SEARCH_HISTORY = "search_history";
     private static final String PLAY_HISTORY = "play_history";
+    private static final String SESSION_HISTORY = "session_play_history";
 
     private static final long CACHE_TTL = 24L * 60L * 60L * 1000L;
 
@@ -526,6 +527,49 @@ public final class SongCatalog {
         updateEvent(context, song, "queued");
     }
 
+    public static void startSession(Context context) {
+        if (context == null) return;
+        synchronized (LOCK) {
+            prefs(context).edit().putString(SESSION_HISTORY, "[]").apply();
+        }
+    }
+
+    public static void clearSessionHistory(Context context) {
+        if (context == null) return;
+        synchronized (LOCK) {
+            prefs(context).edit().putString(SESSION_HISTORY, "[]").apply();
+        }
+    }
+
+    public static JSONArray getSessionHistory(Context context) {
+        if (context == null) return new JSONArray();
+        synchronized (LOCK) {
+            return readArray(prefs(context), SESSION_HISTORY);
+        }
+    }
+
+    private static void markSessionPlayed(Context context, JSONObject song) {
+        JSONObject clean = cleanSong(song);
+        if (context == null || clean == null) return;
+
+        synchronized (LOCK) {
+            SharedPreferences p = prefs(context);
+            JSONArray history = readArray(p, SESSION_HISTORY);
+            String id = clean.optString("id");
+            if (findSong(history, id) != null) return;
+
+            try {
+                clean.put("timestamp", System.currentTimeMillis());
+                history.put(clean);
+                while (history.length() > MAX_HISTORY) {
+                    history = removeFirst(history);
+                }
+                p.edit().putString(SESSION_HISTORY, history.toString()).apply();
+            } catch (Exception ignored) {
+            }
+        }
+    }
+
     public static void markPlayed(Context context, JSONObject song) {
         if (context == null) return;
 
@@ -533,6 +577,7 @@ public final class SongCatalog {
         if (clean == null) return;
 
         updateEvent(context, clean, "played");
+        markSessionPlayed(context, clean);
 
         synchronized (LOCK) {
             SharedPreferences p = prefs(context);
