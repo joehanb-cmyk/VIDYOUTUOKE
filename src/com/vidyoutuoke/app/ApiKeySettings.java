@@ -51,28 +51,24 @@ public class ApiKeySettings {
 
     private static void showGuide(Activity a, Runnable onContinue) {
         String guideHtml =
-            "<b>STEP 1 — Get your YouTube API Key</b><br>" +
-            "Open Google Cloud Console and sign in with your Google account. " +
-            "Create a new Google Cloud project or select an existing project. " +
-            "Make sure the correct project is selected.<br>" +
+            "<b>STEP 1 — Open Google Cloud Console</b><br>" +
+            "Open Google Cloud Console and sign in with your Google account.<br>" +
             "<a href='" + CONSOLE + "'>" + CONSOLE + "</a><br><br>" +
 
             "<b>STEP 2 — Enable YouTube Data API v3</b><br>" +
-            "Open the YouTube Data API v3 page, select your project, then " +
-            "press Enable and wait for it to finish.<br>" +
+            "Open the YouTube Data API v3 page and enable it for your project.<br>" +
             "<a href='" + ENABLE + "'>" + ENABLE + "</a><br><br>" +
 
-            "<b>STEP 3 — Create and secure your API Key</b><br>" +
-            "Open Credentials, press + CREATE CREDENTIALS, choose API key, " +
-            "then wait for Google to generate your key. Copy the API key.<br>" +
-            "Open the key's settings and choose Restrict key. Under API " +
-            "restrictions, select YouTube Data API v3, then press Save.<br>" +
+            "<b>STEP 3 — Create and restrict your API key</b><br>" +
+            "Open Credentials, select CREATE CREDENTIALS, then choose API key. " +
+            "After Google creates your key, open its settings and restrict it " +
+            "to YouTube Data API v3, then press Save.<br>" +
             "<a href='" + CREDENTIALS + "'>" + CREDENTIALS + "</a><br><br>" +
 
-            "<b>STEP 4 — Enter your API Key</b><br>" +
-            "Return to VIDYOUTUOKE, paste your API key in the field on the " +
-            "next screen, then tap VALIDATE &amp; SAVE. After it is saved, " +
-            "test it by searching for a karaoke song.";
+            "<b>STEP 4 — Enter your API key in VIDYOUTUOKE</b><br>" +
+            "Copy your API key, return to VIDYOUTUOKE, paste it into API Key " +
+            "Settings, then tap VALIDATE &amp; SAVE. Test it by searching " +
+            "for a karaoke song.";
 
         TextView guideText = new TextView(a);
         guideText.setText(Html.fromHtml(guideHtml, Html.FROM_HTML_MODE_LEGACY));
