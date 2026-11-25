@@ -32,11 +32,11 @@ fi
 
 mkdir -p "$BUILD/classes" "$BUILD/dex" "$OUTPUT"
 
-echo "[1/7] Cleaning build directories..."
+echo "[1/8] Cleaning build directories..."
 rm -rf "$BUILD/classes" "$BUILD/dex"
 mkdir -p "$BUILD/classes" "$BUILD/dex"
 
-echo "[2/7] Preparing ZXing QR encoder..."
+echo "[2/8] Preparing ZXing QR encoder..."
 DEPS="$BUILD/deps"
 mkdir -p "$DEPS"
 ZXING_JAR="$DEPS/core-3.5.3.jar"
@@ -46,7 +46,7 @@ if [[ ! -s "$ZXING_JAR" ]]; then
         -o "$ZXING_JAR"
 fi
 
-echo "[3/7] Compiling Java..."
+echo "[3/8] Compiling Java..."
 mapfile -d '' SOURCES < <(find "$ROOT/src" -name '*.java' -print0)
 
 if [[ ${#SOURCES[@]} -eq 0 ]]; then
@@ -56,12 +56,12 @@ fi
 
 javac --release 8 -Xlint:-options -classpath "$ANDROID_JAR:$ZXING_JAR" -d "$BUILD/classes" "${SOURCES[@]}"
 
-echo "[3/7] Converting to DEX..."
+echo "[4/8] Converting to DEX..."
 mapfile -d '' CLASSES < <(find "$BUILD/classes" -name '*.class' -print0)
 
 d8 --min-api 23 --lib "$ANDROID_JAR" --output "$BUILD/dex" "$ZXING_JAR" "${CLASSES[@]}"
 
-echo "[4/7] Packaging APK..."
+echo "[5/8] Packaging APK..."
 UNSIGNED="$BUILD/$NAME-unsigned.apk"
 ALIGNED="$BUILD/$NAME-aligned.apk"
 FINAL="$OUTPUT/$NAME.apk"
@@ -72,14 +72,14 @@ aapt2 link -I "$ANDROID_JAR" --manifest "$ROOT/AndroidManifest.xml" --min-sdk-ve
 
 (cd "$BUILD/dex" && zip -q "$UNSIGNED" classes.dex)
 
-echo "[5/7] Aligning APK..."
+echo "[6/8] Aligning APK..."
 zipalign -f 4 "$UNSIGNED" "$ALIGNED"
 zipalign -c 4 "$ALIGNED"
 
-echo "[6/7] Signing APK..."
+echo "[7/8] Signing APK..."
 apksigner sign --ks "$KEYSTORE" --ks-key-alias "$ALIAS" --out "$FINAL" "$ALIGNED"
 
-echo "[7/7] Verifying APK..."
+echo "[8/8] Verifying APK..."
 apksigner verify --verbose "$FINAL"
 
 echo "BUILD SUCCESSFUL: $FINAL"
