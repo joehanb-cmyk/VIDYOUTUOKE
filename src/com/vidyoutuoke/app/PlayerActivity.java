@@ -2,12 +2,15 @@ package com.vidyoutuoke.app;
 
 import android.app.Activity;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.view.View;
+import android.view.ViewGroup;
 import android.view.Gravity;
 import android.view.WindowManager;
 import android.view.KeyEvent;
@@ -32,6 +35,13 @@ import java.net.URLEncoder;
 import java.net.HttpURLConnection;
 import java.io.BufferedReader;
 import java.io.InputStream;
+import java.util.EnumMap;
+import java.util.Map;
+
+import com.google.zxing.BarcodeFormat;
+import com.google.zxing.EncodeHintType;
+import com.google.zxing.MultiFormatWriter;
+import com.google.zxing.common.BitMatrix;
 import java.io.InputStreamReader;
 
 public class PlayerActivity extends Activity {
@@ -40,6 +50,13 @@ public class PlayerActivity extends Activity {
     private LinearLayout playerHeader, playbackControls;
     private View drawerHandle;
     private WebView webView;
+    private FrameLayout playerFrame;
+    private FrameLayout remoteOverlay;
+    private TextView remoteLogo;
+    private LinearLayout remoteQrCard;
+    private ImageView remoteQrImage;
+    private final Handler remoteQrHandler = new Handler(Looper.getMainLooper());
+    private Runnable hideRemoteQr;
 
     private TextView nowPlaying, queueStatus, searchStatus;
     private Button playPauseButton, searchButton, refreshSearchButton;
@@ -157,12 +174,15 @@ public class PlayerActivity extends Activity {
             root.setPadding(0,0,0,0);
             root.setBackgroundColor(Color.BLACK);
         }
+        if (remoteLogo != null) remoteLogo.setVisibility(View.VISIBLE);
         applyImmersiveSystemUi();
     }
 
     private void exitKaraokeFullscreen() {
         if (!karaokeFullscreen) return;
         karaokeFullscreen = false;
+        if (remoteLogo != null) remoteLogo.setVisibility(View.GONE);
+        hideRemoteQrPopup();
         if (playerHeader != null) playerHeader.setVisibility(View.VISIBLE);
         if (nowPlaying != null) nowPlaying.setVisibility(View.VISIBLE);
         if (playbackControls != null) playbackControls.setVisibility(View.VISIBLE);
@@ -172,6 +192,116 @@ public class PlayerActivity extends Activity {
         }
         getWindow().getDecorView().setSystemUiVisibility(
             View.SYSTEM_UI_FLAG_VISIBLE);
+    }
+
+
+    private FrameLayout createRemoteOverlay() {
+        FrameLayout overlay = new FrameLayout(this);
+        overlay.setClipChildren(false);
+        overlay.setClipToPadding(false);
+
+        remoteLogo = makeText("▦  REMOTE",11,white,true);
+        remoteLogo.setGravity(Gravity.CENTER);
+        remoteLogo.setPadding(dp(13),0,dp(13),0);
+        remoteLogo.setBackground(GlassTheme.glassButton(dp(18), dp(1)));
+        remoteLogo.setElevation(dp(8));
+        remoteLogo.setContentDescription("Show remote pairing QR code");
+        remoteLogo.setOnClickListener(v -> showRemoteQrPopup());
+
+        FrameLayout.LayoutParams logoParams =
+            new FrameLayout.LayoutParams(-2,dp(42),Gravity.TOP | Gravity.RIGHT);
+        logoParams.topMargin = dp(14);
+        logoParams.rightMargin = dp(14);
+        overlay.addView(remoteLogo,logoParams);
+
+        remoteQrCard = new LinearLayout(this);
+        remoteQrCard.setOrientation(LinearLayout.VERTICAL);
+        remoteQrCard.setGravity(Gravity.CENTER);
+        remoteQrCard.setPadding(dp(14),dp(12),dp(14),dp(12));
+        remoteQrCard.setBackground(GlassTheme.glassPanel(dp(18), dp(1)));
+        remoteQrCard.setElevation(dp(14));
+        remoteQrCard.setVisibility(View.GONE);
+
+        TextView title = makeText("SCAN TO CONNECT",13,white,true);
+        title.setGravity(Gravity.CENTER);
+        remoteQrCard.addView(title,new LinearLayout.LayoutParams(-1,-2));
+
+        remoteQrImage = new ImageView(this);
+        remoteQrImage.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        remoteQrImage.setBackgroundColor(Color.WHITE);
+        LinearLayout.LayoutParams imageParams =
+            new LinearLayout.LayoutParams(dp(190),dp(190));
+        imageParams.topMargin = dp(9);
+        imageParams.bottomMargin = dp(8);
+        remoteQrCard.addView(remoteQrImage,imageParams);
+
+        TextView hint = makeText("Same Wi-Fi network required",10,muted,false);
+        hint.setGravity(Gravity.CENTER);
+        remoteQrCard.addView(hint,new LinearLayout.LayoutParams(-1,-2));
+
+        FrameLayout.LayoutParams cardParams =
+            new FrameLayout.LayoutParams(dp(238),-2,Gravity.TOP | Gravity.RIGHT);
+        cardParams.topMargin = dp(64);
+        cardParams.rightMargin = dp(14);
+        overlay.addView(remoteQrCard,cardParams);
+
+        remoteLogo.setVisibility(karaokeFullscreen ? View.VISIBLE : View.GONE);
+        return overlay;
+    }
+
+    private void attachRemoteOverlay(FrameLayout target) {
+        if (target == null || remoteOverlay == null) return;
+        ViewGroup parent = (ViewGroup)remoteOverlay.getParent();
+        if (parent != null) parent.removeView(remoteOverlay);
+        target.addView(remoteOverlay,new FrameLayout.LayoutParams(-1,-1));
+        remoteLogo.setVisibility(karaokeFullscreen ? View.VISIBLE : View.GONE);
+    }
+
+    private void showRemoteQrPopup() {
+        if (remoteServer == null || remoteQrCard == null) return;
+        String host = RemoteServer.getWifiIpAddress(this);
+        String payload = "VIDYOUTUOKE REMOTE\\nHOST=" + host +
+            "\\nPORT=" + RemoteServer.PORT +
+            "\\nPIN=" + remoteServer.getPin();
+
+        remoteQrImage.setImageBitmap(createQrBitmap(payload,dp(190)));
+        remoteQrCard.setVisibility(View.VISIBLE);
+
+        if (hideRemoteQr != null) remoteQrHandler.removeCallbacks(hideRemoteQr);
+        hideRemoteQr = this::hideRemoteQrPopup;
+        remoteQrHandler.postDelayed(hideRemoteQr,10000);
+    }
+
+    private void hideRemoteQrPopup() {
+        if (hideRemoteQr != null) {
+            remoteQrHandler.removeCallbacks(hideRemoteQr);
+            hideRemoteQr = null;
+        }
+        if (remoteQrCard != null) remoteQrCard.setVisibility(View.GONE);
+    }
+
+    private Bitmap createQrBitmap(String value,int size) {
+        try {
+            Map<EncodeHintType,Object> hints =
+                new EnumMap<>(EncodeHintType.class);
+            hints.put(EncodeHintType.MARGIN,1);
+            hints.put(EncodeHintType.CHARACTER_SET,"UTF-8");
+            BitMatrix matrix = new MultiFormatWriter().encode(
+                value,BarcodeFormat.QR_CODE,size,size,hints);
+            Bitmap bitmap = Bitmap.createBitmap(
+                matrix.getWidth(),matrix.getHeight(),Bitmap.Config.RGB_565);
+            for (int y=0;y<matrix.getHeight();y++) {
+                for (int x=0;x<matrix.getWidth();x++) {
+                    bitmap.setPixel(x,y,matrix.get(x,y)
+                        ? Color.BLACK : Color.WHITE);
+                }
+            }
+            return bitmap;
+        } catch (Exception e) {
+            Toast.makeText(this,"Unable to generate remote QR code",
+                Toast.LENGTH_SHORT).show();
+            return null;
+        }
     }
 
     private void buildInterface() {
@@ -280,6 +410,7 @@ public class PlayerActivity extends Activity {
 
                 frame.addView(view,
                     new FrameLayout.LayoutParams(-1,-1));
+                attachRemoteOverlay(frame);
 
                 setContentView(frame);
 
@@ -297,6 +428,7 @@ public class PlayerActivity extends Activity {
 
                 fullscreenView = null;
                 setContentView(screen);
+                attachRemoteOverlay(playerFrame);
 
                 if (karaokeFullscreen) {
                     applyImmersiveSystemUi();
@@ -362,8 +494,12 @@ public class PlayerActivity extends Activity {
 
         root.addView(controls);
 
-        // Main screen
-        screen.addView(root,new LinearLayout.LayoutParams(
+        // Main screen with a floating remote control overlay.
+        playerFrame = new FrameLayout(this);
+        playerFrame.addView(root,new FrameLayout.LayoutParams(-1,-1));
+        remoteOverlay = createRemoteOverlay();
+        playerFrame.addView(remoteOverlay,new FrameLayout.LayoutParams(-1,-1));
+        screen.addView(playerFrame,new LinearLayout.LayoutParams(
             0,-1,1));
 
         // Draggable divider between player and drawer
