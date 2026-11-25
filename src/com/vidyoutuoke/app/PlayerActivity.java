@@ -174,9 +174,10 @@ public class PlayerActivity extends Activity {
             nextSongOverlay.setVisibility(View.GONE);
             return;
         }
-        String title = next.optString("title", "Next song");
-        String requester = next.optString("requestedBy", "Host");
-        nextSongOverlay.setText("UP NEXT  ·  " + title + "\nREQUESTED BY  ·  " + requester);
+        String title = next.optString("title", "Next song").trim();
+        String requester = next.optString("requestedBy", "Host").trim();
+        nextSongOverlay.setText("NEXT SONG  ·  " + title
+            + (requester.isEmpty() ? "" : "\nREQUESTED BY  ·  " + requester));
         nextSongOverlay.setVisibility(View.VISIBLE);
     }
 
@@ -327,12 +328,14 @@ public class PlayerActivity extends Activity {
                 frame.addView(view,
                     new FrameLayout.LayoutParams(-1,-1));
 
-                nextSongOverlay = makeText("", 15, Color.WHITE, true);
-                nextSongOverlay.setGravity(Gravity.CENTER);
-                nextSongOverlay.setPadding(dp(16), dp(10), dp(16), dp(10));
+                nextSongOverlay = makeText("", 14, Color.WHITE, true);
+                nextSongOverlay.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
+                nextSongOverlay.setMaxLines(2);
+                nextSongOverlay.setPadding(dp(18), dp(11), dp(18), dp(11));
                 nextSongOverlay.setBackground(GlassTheme.glassPanel(dp(14), dp(1)));
                 nextSongOverlay.setClickable(false);
                 nextSongOverlay.setFocusable(false);
+                nextSongOverlay.setElevation(dp(12));
                 FrameLayout.LayoutParams overlayParams =
                     new FrameLayout.LayoutParams(-1, -2,
                         Gravity.TOP | Gravity.CENTER_HORIZONTAL);
@@ -817,25 +820,106 @@ public class PlayerActivity extends Activity {
         if (remoteServer == null) return;
 
         String ip = RemoteServer.getWifiIpAddress(this);
+        String remoteUrl = "http://" + ip + ":" + WebRemoteServer.PORT + "/";
         String status = remoteServer.isPaired()
             ? "CONNECTED"
             : "WAITING FOR REMOTE";
 
-        String details =
-            "ANDROID REMOTE" +
-            "\nPORT: " + RemoteServer.PORT +
-            "\nPAIRING PIN: " + remoteServer.getPin() +
-            "\nSTATUS: " + status +
-            "\n\nBROWSER GUEST REMOTE" +
-            "\nhttp://" + ip + ":" + WebRemoteServer.PORT + "/" +
-            "\nUp to 10 guests · same Wi-Fi network" +
-            "\n\nAndroid Remote remains available as before.";
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(18), dp(10), dp(18), dp(4));
+        content.setGravity(Gravity.CENTER_HORIZONTAL);
 
-        new android.app.AlertDialog.Builder(this)
-            .setTitle("VIDYOUTUOKE REMOTE")
-            .setMessage(details)
-            .setPositiveButton("OK", null)
-            .show();
+        TextView heading = makeText(
+            "SCAN TO OPEN WEB REMOTE", 14, white, true);
+        heading.setGravity(Gravity.CENTER);
+        content.addView(heading, new LinearLayout.LayoutParams(-1, -2));
+
+        ImageView qrImage = new ImageView(this);
+        qrImage.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        qrImage.setBackground(GlassTheme.glassPanel(dp(12), dp(1)));
+        qrImage.setPadding(dp(8), dp(8), dp(8), dp(8));
+        LinearLayout.LayoutParams qrParams =
+            new LinearLayout.LayoutParams(dp(236), dp(236));
+        qrParams.topMargin = dp(12);
+        qrParams.bottomMargin = dp(10);
+        content.addView(qrImage, qrParams);
+
+        TextView urlText = makeText(remoteUrl, 12, Color.rgb(220,210,255), false);
+        urlText.setGravity(Gravity.CENTER);
+        urlText.setTextIsSelectable(true);
+        content.addView(urlText, new LinearLayout.LayoutParams(-1, -2));
+
+        TextView instructions = makeText(
+            "Guest scans the QR, enters a display name, then taps JOIN SESSION.\n"
+            + "Up to 10 guests · same Wi-Fi network",
+            11, muted, false);
+        instructions.setGravity(Gravity.CENTER);
+        instructions.setPadding(0, dp(10), 0, dp(8));
+        content.addView(instructions, new LinearLayout.LayoutParams(-1, -2));
+
+        TextView androidStatus = makeText(
+            "ANDROID REMOTE  ·  PORT " + RemoteServer.PORT
+            + "\nPAIRING PIN  ·  " + remoteServer.getPin()
+            + "\nSTATUS  ·  " + status,
+            11, white, false);
+        androidStatus.setGravity(Gravity.CENTER);
+        androidStatus.setPadding(0, dp(8), 0, 0);
+        content.addView(androidStatus, new LinearLayout.LayoutParams(-1, -2));
+
+        android.app.AlertDialog dialog =
+            new android.app.AlertDialog.Builder(this)
+                .setTitle("VIDYOUTUOKE REMOTE")
+                .setView(content)
+                .setPositiveButton("CLOSE", null)
+                .setNeutralButton("COPY LINK", (d, which) -> {
+                    android.content.ClipboardManager clipboard =
+                        (android.content.ClipboardManager)
+                            getSystemService(Context.CLIPBOARD_SERVICE);
+                    if (clipboard != null) {
+                        clipboard.setPrimaryClip(
+                            android.content.ClipData.newPlainText(
+                                "VIDYOUTUOKE Web Remote", remoteUrl));
+                        Toast.makeText(this, "Remote link copied.",
+                            Toast.LENGTH_SHORT).show();
+                    }
+                })
+                .create();
+        dialog.show();
+
+        // Generate the QR image off the UI thread. Only the local Web Remote
+        // address is sent to the QR image service; no guest or API credentials.
+        new Thread(() -> {
+            HttpURLConnection connection = null;
+            Bitmap bitmap = null;
+            try {
+                String qrEndpoint =
+                    "https://api.qrserver.com/v1/create-qr-code/?size=320x320&margin=10&data="
+                    + URLEncoder.encode(remoteUrl, "UTF-8");
+                connection = (HttpURLConnection)
+                    new URL(qrEndpoint).openConnection();
+                connection.setConnectTimeout(10000);
+                connection.setReadTimeout(15000);
+                connection.setRequestMethod("GET");
+                try (InputStream stream = connection.getInputStream()) {
+                    bitmap = BitmapFactory.decodeStream(stream);
+                }
+            } catch (Exception e) {
+                android.util.Log.w("VIDYOUTUOKE", "QR generation failed", e);
+            } finally {
+                if (connection != null) connection.disconnect();
+            }
+            final Bitmap qr = bitmap;
+            runOnUiThread(() -> {
+                if (qr != null && dialog.isShowing()) {
+                    qrImage.setImageBitmap(qr);
+                } else if (dialog.isShowing()) {
+                    instructions.setText(
+                        "QR could not load. Connect to the same Wi-Fi and open the link above.\n"
+                        + "Up to 10 guests · same Wi-Fi network");
+                }
+            });
+        }, "VIDYOUTUOKE-QR").start();
     }
 
     private void handleRemoteMessage(JSONObject message) {
@@ -1322,6 +1406,7 @@ public class PlayerActivity extends Activity {
         changingTrack = true;
 
         if (queue.length() > 0) queue.remove(0);
+        updateNextSongOverlay();
 
         saveQueue();
 
@@ -1372,6 +1457,7 @@ public class PlayerActivity extends Activity {
         updated.put(current);
 
         queue = updated;
+        updateNextSongOverlay();
         saveQueue();
 
         if (!showingSearchResults) renderQueue();
@@ -1446,6 +1532,7 @@ public class PlayerActivity extends Activity {
         }
 
         queue = updated;
+        updateNextSongOverlay();
         SongCatalog.rememberSong(this, song);
         saveQueue();
 
@@ -1887,6 +1974,7 @@ public class PlayerActivity extends Activity {
             updated.put(song);
         }
         queue = updated;
+        updateNextSongOverlay();
 
         SongCatalog.markQueued(this, song);
         saveQueue();
