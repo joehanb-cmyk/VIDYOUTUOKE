@@ -33,7 +33,7 @@ fi
 mkdir -p "$BUILD/classes" "$BUILD/dex" "$OUTPUT"
 
 echo "[1/7] Cleaning build directories..."
-rm -rf "$BUILD/classes" "$BUILD/dex"
+rm -rf "$BUILD/classes" "$BUILD/dex" "$BUILD/resources.zip"
 mkdir -p "$BUILD/classes" "$BUILD/dex"
 
 echo "[2/7] Compiling Java..."
@@ -58,7 +58,12 @@ FINAL="$OUTPUT/$NAME.apk"
 
 rm -f "$UNSIGNED" "$ALIGNED" "$FINAL"
 
-aapt2 link -I "$ANDROID_JAR" --manifest "$ROOT/AndroidManifest.xml" --min-sdk-version 23 --target-sdk-version 28 --version-code 1 --version-name 1.0 -o "$UNSIGNED"
+if [[ -d "$ROOT/res" ]]; then
+    aapt2 compile --dir "$ROOT/res" -o "$BUILD/resources.zip"
+    aapt2 link -I "$ANDROID_JAR" --manifest "$ROOT/AndroidManifest.xml" --min-sdk-version 23 --target-sdk-version 28 --version-code 1 --version-name 1.0 -R "$BUILD/resources.zip" -o "$UNSIGNED"
+else
+    aapt2 link -I "$ANDROID_JAR" --manifest "$ROOT/AndroidManifest.xml" --min-sdk-version 23 --target-sdk-version 28 --version-code 1 --version-name 1.0 -o "$UNSIGNED"
+fi
 
 (cd "$BUILD/dex" && zip -q "$UNSIGNED" classes.dex)
 
