@@ -3,6 +3,7 @@ package com.vidyoutuoke.app;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.os.Bundle;
+import android.content.res.Configuration;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Color;
@@ -41,10 +42,12 @@ public class MainActivity extends Activity {
     private Button refreshButton;
     private Button queueButton;
     private SharedPreferences prefs;
+    private UiProfile uiProfile;
 
     private int dp(float value) {
-        return (int)(value * getResources()
-            .getDisplayMetrics().density + 0.5f);
+        return uiProfile != null
+            ? uiProfile.dp(value)
+            : (int)(value * getResources().getDisplayMetrics().density + 0.5f);
     }
 
     private GradientDrawable rounded(int color,int radius) {
@@ -68,6 +71,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
+        uiProfile = UiProfile.from(this);
         prefs = getSharedPreferences(
             "vidyoutuoke_settings",MODE_PRIVATE);
 
@@ -254,6 +258,14 @@ public class MainActivity extends Activity {
                 }
             });
         }
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        uiProfile = UiProfile.from(this, newConfig);
+        // The existing view tree is retained across rotation, preserving the
+        // current query, loaded results, scroll position and pending search.
     }
 
     @Override
