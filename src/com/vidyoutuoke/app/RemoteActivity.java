@@ -2,6 +2,7 @@ package com.vidyoutuoke.app;
 
 import android.app.Activity;
 import android.os.Bundle;
+import android.content.res.Configuration;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.Editable;
@@ -36,6 +37,7 @@ public class RemoteActivity extends Activity {
     private Runnable suggestionTask;
     private Button connectButton;
     private LinearLayout connectionPanel;
+    private UiProfile uiProfile;
 
     private volatile boolean connected = false;
     private volatile PrintWriter writer;
@@ -53,8 +55,9 @@ public class RemoteActivity extends Activity {
     private final int muted = Color.rgb(190,190,220);
 
     private int dp(int value) {
-        return (int)(value *
-            getResources().getDisplayMetrics().density + 0.5f);
+        return uiProfile != null
+            ? uiProfile.dp(value)
+            : (int)(value * getResources().getDisplayMetrics().density + 0.5f);
     }
 
     private GradientDrawable rounded(int color,int radius) {
@@ -112,7 +115,16 @@ public class RemoteActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        uiProfile = UiProfile.from(this);
         buildInterface();
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        uiProfile = UiProfile.from(this, newConfig);
+        // Keep the socket reader/writer and paired Host session alive. The
+        // retained ScrollView naturally remeasures for the new window size.
     }
 
     private void buildInterface() {
