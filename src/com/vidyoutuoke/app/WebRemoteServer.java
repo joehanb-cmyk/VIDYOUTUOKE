@@ -128,6 +128,13 @@ public final class WebRemoteServer {
                 g.lastSeen = System.currentTimeMillis();
                 String query = new JSONObject(bodyText).optString("query").trim();
                 JSONArray songs = listener == null ? new JSONArray() : listener.search(query);
+                if (songs != null && songs.length() > 0) {
+                    JSONObject first = songs.optJSONObject(0);
+                    if (first != null && first.has("_searchError")) {
+                        json(out, 400, error(first.optString("_searchError", "Search failed")));
+                        return;
+                    }
+                }
                 JSONObject result = new JSONObject();
                 result.put("items", songs == null ? new JSONArray() : songs);
                 json(out, 200, result);
