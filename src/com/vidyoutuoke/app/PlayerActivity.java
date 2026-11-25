@@ -760,11 +760,14 @@ public class PlayerActivity extends Activity {
             : "WAITING FOR REMOTE";
 
         String details =
-            "HOST IP: " + ip +
+            "ANDROID REMOTE" +
             "\nPORT: " + RemoteServer.PORT +
             "\nPAIRING PIN: " + remoteServer.getPin() +
             "\nSTATUS: " + status +
-            "\n\nConnect your second phone to the same Wi-Fi network.";
+            "\n\nBROWSER GUEST REMOTE" +
+            "\nhttp://" + ip + ":" + WebRemoteServer.PORT + "/" +
+            "\nUp to 10 guests · same Wi-Fi network" +
+            "\n\nAndroid Remote remains available as before.";
 
         new android.app.AlertDialog.Builder(this)
             .setTitle("VIDYOUTUOKE REMOTE")
