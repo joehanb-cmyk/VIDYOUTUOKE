@@ -137,6 +137,9 @@ public class RemoteActivity extends Activity {
 
         scroll.addView(root);
         setContentView(scroll);
+        if (uiProfile != null && uiProfile.isTelevision()) {
+            GlassTheme.applyFocusToTree(root, true);
+        }
 
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
