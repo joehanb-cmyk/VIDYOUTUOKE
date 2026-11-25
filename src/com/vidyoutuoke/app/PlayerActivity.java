@@ -46,7 +46,6 @@ public class PlayerActivity extends Activity {
     private Button playPauseButton, searchButton, refreshSearchButton;
     private EditText searchInput;
     private Button remoteButton;
-    private RemoteServer remoteServer;
     private WebRemoteServer webRemoteServer;
     private TextView nextSongOverlay;
     private UiProfile uiProfile;
@@ -137,7 +136,7 @@ public class PlayerActivity extends Activity {
         buildInterface();
         playWhenReady = true;
         enterKaraokeFullscreen();
-        startRemoteServer();
+        startWebRemoteServer();
         saveQueue();
 
         JSONObject first = queue.optJSONObject(0);
@@ -154,7 +153,7 @@ public class PlayerActivity extends Activity {
         super.onConfigurationChanged(newConfig);
         uiProfile = UiProfile.from(this, newConfig);
 
-        // Keep the same WebView, RemoteServer, pairing PIN and socket alive.
+        // Keep the same WebView and Web Remote server alive.
         // Only update the drawer's measured width when it is already open.
         if (drawerPanel != null && drawerPanel.getVisibility() == View.VISIBLE) {
             screen.post(() -> {
@@ -348,7 +347,7 @@ public class PlayerActivity extends Activity {
                 // Keep a compact guest-pairing QR visible in the lower-right
                 // corner while karaoke is fullscreen.
                 String guestUrl = "http://"
-                    + RemoteServer.getWifiIpAddress(PlayerActivity.this)
+                    + WebRemoteServer.getWifiIpAddress(PlayerActivity.this)
                     + ":" + WebRemoteServer.PORT + "/";
                 LinearLayout qrBadge = new LinearLayout(PlayerActivity.this);
                 qrBadge.setOrientation(LinearLayout.VERTICAL);
@@ -758,53 +757,7 @@ public class PlayerActivity extends Activity {
 
     // LOCAL WI-FI REMOTE SERVER
 
-    private void startRemoteServer() {
-        remoteServer = new RemoteServer(
-            new RemoteServer.Listener() {
-
-                @Override
-                public void onConnected() {
-                    runOnUiThread(() -> {
-                        if (remoteButton != null) {
-                            remoteButton.setText("REMOTE ON");
-                        }
-
-                        Toast.makeText(
-                            PlayerActivity.this,
-                            "HOST BUILD TEST 1428",
-                            Toast.LENGTH_SHORT
-                        ).show();
-
-                        sendRemoteState();
-                    });
-                }
-
-                @Override
-                public void onMessage(JSONObject message) {
-                    runOnUiThread(() ->
-                        handleRemoteMessage(message)
-                    );
-                }
-
-                @Override
-                public void onDisconnected() {
-                    runOnUiThread(() -> {
-                        if (remoteButton != null) {
-                            remoteButton.setText("REMOTE");
-                        }
-
-                        Toast.makeText(
-                            PlayerActivity.this,
-                            "Remote disconnected.",
-                            Toast.LENGTH_SHORT
-                        ).show();
-                    });
-                }
-            }
-        );
-
-        remoteServer.start();
-
+    private void startWebRemoteServer() {
         webRemoteServer = new WebRemoteServer(new WebRemoteServer.Listener() {
             @Override
             public JSONObject getState() {
@@ -884,14 +837,8 @@ public class PlayerActivity extends Activity {
     }
 
     private void showRemoteDialog() {
-        if (remoteServer == null) return;
-
-        String ip = RemoteServer.getWifiIpAddress(this);
+        String ip = WebRemoteServer.getWifiIpAddress(this);
         String remoteUrl = "http://" + ip + ":" + WebRemoteServer.PORT + "/";
-        String status = remoteServer.isPaired()
-            ? "CONNECTED"
-            : "WAITING FOR REMOTE";
-
         LinearLayout content = new LinearLayout(this);
         content.setOrientation(LinearLayout.VERTICAL);
         content.setPadding(dp(18), dp(10), dp(18), dp(4));
@@ -924,15 +871,6 @@ public class PlayerActivity extends Activity {
         instructions.setGravity(Gravity.CENTER);
         instructions.setPadding(0, dp(10), 0, dp(8));
         content.addView(instructions, new LinearLayout.LayoutParams(-1, -2));
-
-        TextView androidStatus = makeText(
-            "ANDROID REMOTE  ·  PORT " + RemoteServer.PORT
-            + "\nPAIRING PIN  ·  " + remoteServer.getPin()
-            + "\nSTATUS  ·  " + status,
-            11, white, false);
-        androidStatus.setGravity(Gravity.CENTER);
-        androidStatus.setPadding(0, dp(8), 0, 0);
-        content.addView(androidStatus, new LinearLayout.LayoutParams(-1, -2));
 
         android.app.AlertDialog dialog =
             new android.app.AlertDialog.Builder(this)
@@ -989,183 +927,12 @@ public class PlayerActivity extends Activity {
         }, "VIDYOUTUOKE-QR").start();
     }
 
-    private void handleRemoteMessage(JSONObject message) {
-        String type = message.optString("type");
-
-        switch (type) {
-            case "STATE_REQUEST":
-                Toast.makeText(
-                    PlayerActivity.this,
-                    "HOST RECEIVED STATE REQUEST",
-                    Toast.LENGTH_SHORT
-                ).show();
-                sendRemoteState();
-                break;
-
-            case "PLAY_PAUSE":
-                togglePlayback();
-                break;
-
-            case "NEXT":
-                playNext();
-                break;
-
-            case "PREVIOUS":
-                playPrevious();
-                break;
-
-            case "CLEAR_QUEUE":
-                clearUpcoming();
-                sendRemoteState();
-                break;
-
-
-            case "SUGGEST": {
-                String query = message.optString("query").trim();
-
-                if (query.length() < 2 ||
-                    remoteServer == null ||
-                    !remoteServer.isPaired()) {
-                    break;
-                }
-
-                JSONObject response =
-                    SongCatalog.getSearchSuggestions(
-                        PlayerActivity.this, query, 8);
-
-                try {
-                    response.put("type", "SUGGESTIONS");
-                    remoteServer.send(response);
-                } catch (Exception ignored) {
-                }
-
-                break;
-            }
-
-            case "RECOMMEND": {
-                // The song currently playing is the primary recommendation
-                // signal. Upcoming queue songs are only secondary context.
-                JSONObject currentSong = queue.optJSONObject(0);
-                String currentTitle = currentSong == null
-                    ? "" : currentSong.optString("title", "").trim();
-
-                StringBuilder upcomingContext = new StringBuilder();
-                int upcomingCount = Math.min(
-                    Math.max(0, queue.length() - 1), 2);
-
-                for (int i = 1; i <= upcomingCount; i++) {
-                    JSONObject upcomingSong = queue.optJSONObject(i);
-                    if (upcomingSong == null) continue;
-
-                    String title = upcomingSong.optString("title", "").trim();
-                    if (title.isEmpty()) continue;
-
-                    if (upcomingContext.length() > 0) {
-                        upcomingContext.append(" ");
-                    }
-                    upcomingContext.append(title);
-                }
-
-                String recommendationQuery;
-
-                if (currentTitle.isEmpty()) {
-                    recommendationQuery =
-                        "popular karaoke songs OPM English classics";
-                } else {
-                    recommendationQuery =
-                        "karaoke songs similar to " + currentTitle;
-
-                    if (upcomingContext.length() > 0) {
-                        recommendationQuery +=
-                            " related songs " + upcomingContext;
-                    }
-                }
-
-                searchRemoteVideos(recommendationQuery);
-                break;
-            }
-
-            case "SEARCH": {
-                String query = message.optString("query");
-
-                Toast.makeText(
-                    PlayerActivity.this,
-                    "HOST RECEIVED SEARCH: " + query,
-                    Toast.LENGTH_SHORT
-                ).show();
-
-                searchRemoteVideos(query);
-                break;
-            }
-
-            case "PLAY_NOW": {
-                JSONObject song = message.optJSONObject("song");
-                if (song != null) {
-                    playNow(song);
-                    sendRemoteState();
-                }
-                break;
-            }
-
-            case "RESERVE": {
-                JSONObject song = message.optJSONObject("song");
-                if (song != null) {
-                    addSongToQueue(song);
-                    sendRemoteState();
-                }
-                break;
-            }
-
-            case "REMOVE": {
-                int index = message.optInt("index", -1);
-
-                if (index <= 0 || index >= queue.length()) {
-                    break;
-                }
-
-                JSONArray updated = new JSONArray();
-
-                for (int i = 0; i < queue.length(); i++) {
-                    if (i != index) {
-                        updated.put(queue.optJSONObject(i));
-                    }
-                }
-
-                queue = updated;
-                saveQueue();
-
-                if (!showingSearchResults) {
-                    renderQueue();
-                }
-
-                sendRemoteState();
-                break;
-            }
-        }
-    }
-
     private interface SmartSearchCallback {
         void onResults(JSONArray songs);
         void onError(String message);
     }
 
-    private void searchRemoteVideos(String query) {
-        searchSmartSongs(query, new SmartSearchCallback() {
-            @Override public void onResults(JSONArray songs) {
-                sendRemoteSearchResults(songs);
-            }
-            @Override public void onError(String message) {
-                try {
-                    JSONObject error = new JSONObject();
-                    error.put("type", "SEARCH_ERROR");
-                    error.put("message", message);
-                    if (remoteServer != null) remoteServer.send(error);
-                } catch (Exception ignored) {}
-            }
-        });
-    }
-
-    // Shared smart search engine for the built-in Android Remote and Web Remote.
+    // Shared smart search engine for Web Remote guests.
     // All YouTube API requests are made by the Host; the API key never leaves it.
     private void searchSmartSongs(String query, SmartSearchCallback callback) {
         String cleanQuery = query == null ? "" : query.trim();
@@ -1283,56 +1050,6 @@ public class PlayerActivity extends Activity {
         }, "VIDYOUTUOKE-SmartSearch").start();
     }
 
-    private void sendRemoteSearchResults(JSONArray matches) {
-        try {
-            JSONObject result = new JSONObject();
-            result.put("type","SEARCH_RESULTS");
-            result.put("items",matches);
-            result.put("message",
-                matches.length() + " karaoke matches found.");
-
-            remoteServer.send(result);
-        } catch (Exception ignored) {
-        }
-    }
-
-    private void sendRemoteState() {
-        if (remoteServer == null ||
-            !remoteServer.isPaired()) return;
-
-        try {
-            JSONObject state = new JSONObject();
-            state.put("type", "STATE");
-            state.put("playing", isPlaying);
-            state.put("queue", queue);
-            state.put("history", SongCatalog.getSessionHistory(this));
-
-            JSONObject current = queue.optJSONObject(0);
-
-            if (current != null) {
-                state.put("current", current);
-            } else {
-                state.put("current", JSONObject.NULL);
-            }
-
-            Toast.makeText(
-                PlayerActivity.this,
-                "SENDING STATE: " + queue.length() + " SONGS",
-                Toast.LENGTH_SHORT
-            ).show();
-
-            remoteServer.send(state);
-
-        } catch (Exception e) {
-            Toast.makeText(
-                PlayerActivity.this,
-                "STATE ERROR: " + e.getClass().getSimpleName(),
-                Toast.LENGTH_LONG
-            ).show();
-            android.util.Log.e("VIDYOUTUOKE", "State send failed", e);
-        }
-    }
-
     // YOUTUBE PLAYER
     private void loadPlayer(String videoId) {
         if (videoId == null ||
@@ -1432,7 +1149,7 @@ public class PlayerActivity extends Activity {
                 }
                 if (state == 2 || state == 0) isPlaying = false;
                 updatePlayButton();
-                sendRemoteState();
+
             });
         }
 
@@ -1486,7 +1203,7 @@ public class PlayerActivity extends Activity {
             showingSearchResults = false;
             changingTrack = false;
             SongCatalog.clearSessionHistory(this);
-            sendRemoteState();
+
             return;
         }
 
@@ -1508,7 +1225,7 @@ public class PlayerActivity extends Activity {
         }
 
         changingTrack = false;
-        sendRemoteState();
+
     }
 
     private void clearUpcoming() {
@@ -1528,7 +1245,7 @@ public class PlayerActivity extends Activity {
         saveQueue();
 
         if (!showingSearchResults) renderQueue();
-        sendRemoteState();
+
     }
 
 
@@ -1616,7 +1333,6 @@ public class PlayerActivity extends Activity {
         }
 
         if (!showingSearchResults) renderQueue();
-        sendRemoteState();
 
         Toast.makeText(this,
             "Playing now!",
@@ -1679,7 +1395,7 @@ public class PlayerActivity extends Activity {
                 queue = updated;
                 saveQueue();
                 renderQueue();
-                sendRemoteState();
+
             });
 
             row.addView(remove,
@@ -2055,7 +1771,6 @@ public class PlayerActivity extends Activity {
             "Added to queue!",
             Toast.LENGTH_SHORT).show();
 
-        sendRemoteState();
         return true;
     }
 
@@ -2091,10 +1806,6 @@ public class PlayerActivity extends Activity {
             SongCatalog.clearSessionHistory(this);
         }
 
-        if (remoteServer != null) {
-            remoteServer.stop();
-            remoteServer = null;
-        }
         if (webRemoteServer != null) {
             webRemoteServer.stop();
             webRemoteServer = null;
