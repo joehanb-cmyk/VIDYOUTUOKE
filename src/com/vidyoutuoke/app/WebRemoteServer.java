@@ -11,6 +11,8 @@ import java.net.Socket;
 import java.net.URLDecoder;
 import java.security.SecureRandom;
 import java.util.Locale;
+import android.content.Context;
+import android.net.wifi.WifiManager;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -37,6 +39,22 @@ public final class WebRemoteServer {
     private final Map<String, Guest> guests = new ConcurrentHashMap<>();
     private volatile boolean running;
     private ServerSocket server;
+
+    public static String getWifiIpAddress(Context context) {
+        try {
+            WifiManager wifi = (WifiManager)
+                context.getApplicationContext()
+                    .getSystemService(Context.WIFI_SERVICE);
+            if (wifi == null) return "Unavailable";
+            int ip = wifi.getConnectionInfo().getIpAddress();
+            if (ip == 0) return "Not connected to Wi-Fi";
+            return String.format(Locale.US, "%d.%d.%d.%d",
+                ip & 0xff, (ip >> 8) & 0xff,
+                (ip >> 16) & 0xff, (ip >> 24) & 0xff);
+        } catch (Exception e) {
+            return "Unavailable";
+        }
+    }
 
     public WebRemoteServer(Listener listener) {
         this.listener = listener;
