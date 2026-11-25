@@ -200,7 +200,7 @@ public class PlayerActivity extends Activity {
         overlay.setClipChildren(false);
         overlay.setClipToPadding(false);
 
-        remoteLogo = makeText("▦  REMOTE",11,white,true);
+        remoteLogo = makeText("📱  REMOTE",11,white,true);
         remoteLogo.setGravity(Gravity.CENTER);
         remoteLogo.setPadding(dp(13),0,dp(13),0);
         remoteLogo.setBackground(GlassTheme.glassButton(dp(18), dp(1)));
@@ -260,9 +260,9 @@ public class PlayerActivity extends Activity {
     private void showRemoteQrPopup() {
         if (remoteServer == null || remoteQrCard == null) return;
         String host = RemoteServer.getWifiIpAddress(this);
-        String payload = "VIDYOUTUOKE REMOTE\\nHOST=" + host +
-            "\\nPORT=" + RemoteServer.PORT +
-            "\\nPIN=" + remoteServer.getPin();
+        String payload = "VIDYOUTUOKE REMOTE\nHOST=" + host +
+            "\nPORT=" + RemoteServer.PORT +
+            "\nPIN=" + remoteServer.getPin();
 
         remoteQrImage.setImageBitmap(createQrBitmap(payload,dp(190)));
         remoteQrCard.setVisibility(View.VISIBLE);
