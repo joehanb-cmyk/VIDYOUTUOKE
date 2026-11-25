@@ -2,6 +2,7 @@ package com.vidyoutuoke.app;
 
 import android.app.Activity;
 import android.os.Bundle;
+import android.content.res.Configuration;
 import android.content.SharedPreferences;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -46,6 +47,7 @@ public class PlayerActivity extends Activity {
     private EditText searchInput;
     private Button remoteButton;
     private RemoteServer remoteServer;
+    private UiProfile uiProfile;
 
     private JSONArray queue;
 
@@ -68,8 +70,9 @@ public class PlayerActivity extends Activity {
     private final int muted = Color.rgb(190,190,220);
 
     private int dp(int value) {
-        return (int)(value *
-            getResources().getDisplayMetrics().density + 0.5f);
+        return uiProfile != null
+            ? uiProfile.dp(value)
+            : (int)(value * getResources().getDisplayMetrics().density + 0.5f);
     }
 
     private TextView makeText(
@@ -101,11 +104,19 @@ public class PlayerActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        try {
-            queue = new JSONArray(
-                getIntent().getStringExtra("queue_json"));
-        } catch (Exception e) {
-            queue = new JSONArray();
+        uiProfile = UiProfile.from(this);
+
+        // SharedPreferences is the live queue source of truth. The Intent extra
+        // is only a fallback for older launch paths; it may be stale after the
+        // queue has changed while the Player is active.
+        queue = loadSavedQueue();
+        if (queue.length() == 0) {
+            try {
+                queue = new JSONArray(
+                    getIntent().getStringExtra("queue_json"));
+            } catch (Exception e) {
+                queue = new JSONArray();
+            }
         }
 
         if (queue.length() == 0) {
@@ -113,8 +124,10 @@ public class PlayerActivity extends Activity {
             return;
         }
 
-        // A new PlayerActivity means a new karaoke session.
-        SongCatalog.startSession(this);
+        // Do not erase session history if Android recreates this Activity.
+        if (savedInstanceState == null) {
+            SongCatalog.startSession(this);
+        }
 
         getWindow().addFlags(
             WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -132,6 +145,23 @@ public class PlayerActivity extends Activity {
         }
 
         renderQueue();
+    }
+
+    @Override
+    public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        uiProfile = UiProfile.from(this, newConfig);
+
+        // Keep the same WebView, RemoteServer, pairing PIN and socket alive.
+        // Only update the drawer's measured width when it is already open.
+        if (drawerPanel != null && drawerPanel.getVisibility() == View.VISIBLE) {
+            screen.post(() -> {
+                if (screen == null || drawerPanel == null) return;
+                int width = screen.getWidth();
+                if (width > 0) setDrawerWidth(Math.min(
+                    (int)(width * 0.65f), Math.max(dp(220), (int)(width * 0.38f))));
+            });
+        }
     }
 
     private void applyImmersiveSystemUi() {
@@ -1789,8 +1819,12 @@ public class PlayerActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        // Session-only records must not survive closing the player/app.
-        SongCatalog.clearSessionHistory(this);
+        // Configuration changes handled in the manifest do not recreate this
+        // Activity. If another configuration does recreate it, do not treat
+        // that lifecycle transition as the end of the karaoke session.
+        if (!isChangingConfigurations()) {
+            SongCatalog.clearSessionHistory(this);
+        }
 
         if (remoteServer != null) {
             remoteServer.stop();
