@@ -25,9 +25,5 @@
             android:exported="false"
             android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden" />
 
-        <activity
-            android:name=".RemoteActivity"
-            android:exported="false"
-            android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden" />
     </application>
 </manifest>
