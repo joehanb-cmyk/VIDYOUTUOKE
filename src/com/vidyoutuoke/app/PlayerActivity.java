@@ -336,8 +336,10 @@ public class PlayerActivity extends Activity {
                 nextSongOverlay.setClickable(false);
                 nextSongOverlay.setFocusable(false);
                 nextSongOverlay.setElevation(dp(12));
+                nextSongOverlay.setMaxWidth(
+                    getResources().getDisplayMetrics().widthPixels - dp(36));
                 FrameLayout.LayoutParams overlayParams =
-                    new FrameLayout.LayoutParams(-1, -2,
+                    new FrameLayout.LayoutParams(-2, -2,
                         Gravity.TOP | Gravity.CENTER_HORIZONTAL);
                 overlayParams.setMargins(dp(18), dp(18), dp(18), 0);
                 frame.addView(nextSongOverlay, overlayParams);
