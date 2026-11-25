@@ -176,7 +176,7 @@ public class PlayerActivity extends Activity {
         }
         String title = next.optString("title", "Next song");
         String requester = next.optString("requestedBy", "Host");
-        nextSongOverlay.setText("UP NEXT  ·  " + title + "\\nREQUESTED BY  ·  " + requester);
+        nextSongOverlay.setText("UP NEXT  ·  " + title + "\nREQUESTED BY  ·  " + requester);
         nextSongOverlay.setVisibility(View.VISIBLE);
     }
 
