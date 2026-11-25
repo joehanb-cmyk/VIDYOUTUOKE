@@ -103,23 +103,6 @@ public class MainActivity extends Activity {
         header.addView(queueButton,
             new LinearLayout.LayoutParams(dp(100),dp(44)));
 
-        Button remoteButton = new Button(this);
-        remoteButton.setText("REMOTE");
-        remoteButton.setTextColor(white);
-        remoteButton.setTextSize(10);
-        remoteButton.setAllCaps(false);
-        remoteButton.setBackground(GlassTheme.glassButton(dp(10), dp(1)));
-        remoteButton.setOnClickListener(v -> {
-            Intent intent = new Intent(
-                MainActivity.this, RemoteActivity.class);
-            startActivity(intent);
-        });
-
-        LinearLayout.LayoutParams remoteParams =
-            new LinearLayout.LayoutParams(dp(90),dp(44));
-        remoteParams.leftMargin = dp(5);
-        header.addView(remoteButton,remoteParams);
-
         Button apiSettingsButton = new Button(this);
         apiSettingsButton.setText("API KEY");
         apiSettingsButton.setTextColor(white);
