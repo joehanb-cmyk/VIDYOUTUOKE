@@ -47,6 +47,7 @@ public class PlayerActivity extends Activity {
     private EditText searchInput;
     private Button remoteButton;
     private RemoteServer remoteServer;
+    private WebRemoteServer webRemoteServer;
     private UiProfile uiProfile;
 
     private JSONArray queue;
@@ -705,6 +706,49 @@ public class PlayerActivity extends Activity {
         );
 
         remoteServer.start();
+
+        webRemoteServer = new WebRemoteServer(new WebRemoteServer.Listener() {
+            @Override
+            public JSONObject getState() {
+                JSONObject state = new JSONObject();
+                try {
+                    JSONArray snapshot = new JSONArray(queue == null ? "[]" : queue.toString());
+                    state.put("type", "STATE");
+                    state.put("playing", isPlaying);
+                    state.put("queue", snapshot);
+                    state.put("current", snapshot.length() > 0 ? snapshot.optJSONObject(0) : JSONObject.NULL);
+                } catch (Exception ignored) {}
+                return state;
+            }
+
+            @Override
+            public JSONArray search(String query) {
+                return SongCatalog.searchCatalog(PlayerActivity.this, query, 15);
+            }
+
+            @Override
+            public boolean reserve(String guestName, JSONObject song) {
+                final boolean[] result = {false};
+                final Object lock = new Object();
+                runOnUiThread(() -> {
+                    result[0] = addSongToQueue(song, guestName);
+                    synchronized (lock) { lock.notifyAll(); }
+                });
+                synchronized (lock) {
+                    try { lock.wait(5000); } catch (InterruptedException e) { Thread.currentThread().interrupt(); }
+                }
+                return result[0];
+            }
+
+            @Override
+            public void control(String action) {
+                runOnUiThread(() -> {
+                    if ("NEXT".equals(action)) playNext();
+                    else if ("PLAY_PAUSE".equals(action)) togglePlayback();
+                });
+            }
+        });
+        webRemoteServer.start();
     }
 
     private void showRemoteDialog() {
@@ -1788,6 +1832,10 @@ public class PlayerActivity extends Activity {
 
 
     private boolean addSongToQueue(JSONObject song) {
+        return addSongToQueue(song, "");
+    }
+
+    private boolean addSongToQueue(JSONObject song, String requestedBy) {
         JSONArray updated = loadSavedQueue();
 
         String id = song.optString("id");
@@ -1805,7 +1853,15 @@ public class PlayerActivity extends Activity {
             }
         }
 
-        updated.put(song);
+        try {
+            JSONObject queuedSong = new JSONObject(song.toString());
+            if (requestedBy != null && !requestedBy.trim().isEmpty()) {
+                queuedSong.put("requestedBy", requestedBy.trim());
+            }
+            updated.put(queuedSong);
+        } catch (Exception e) {
+            updated.put(song);
+        }
         queue = updated;
 
         SongCatalog.markQueued(this, song);
@@ -1859,6 +1915,10 @@ public class PlayerActivity extends Activity {
         if (remoteServer != null) {
             remoteServer.stop();
             remoteServer = null;
+        }
+        if (webRemoteServer != null) {
+            webRemoteServer.stop();
+            webRemoteServer = null;
         }
 
         if (webView != null) {
