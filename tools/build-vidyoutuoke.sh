@@ -11,7 +11,7 @@ BUILD="$ROOT/build"
 OUTPUT="$ROOT/output"
 NAME="VIDYOUTUOKE"
 
-for tool in javac d8 aapt2 zipalign apksigner zip find; do
+for tool in javac d8 aapt2 zipalign apksigner zip find curl; do
     command -v "$tool" >/dev/null 2>&1 || {
         echo "ERROR: Missing build tool: $tool"
         exit 1
@@ -36,7 +36,17 @@ echo "[1/7] Cleaning build directories..."
 rm -rf "$BUILD/classes" "$BUILD/dex"
 mkdir -p "$BUILD/classes" "$BUILD/dex"
 
-echo "[2/7] Compiling Java..."
+echo "[2/7] Preparing ZXing QR encoder..."
+DEPS="$BUILD/deps"
+mkdir -p "$DEPS"
+ZXING_JAR="$DEPS/core-3.5.3.jar"
+if [[ ! -s "$ZXING_JAR" ]]; then
+    curl -L --fail --silent --show-error \
+        "https://repo.maven.apache.org/maven2/com/google/zxing/core/3.5.3/core-3.5.3.jar" \
+        -o "$ZXING_JAR"
+fi
+
+echo "[3/7] Compiling Java..."
 mapfile -d '' SOURCES < <(find "$ROOT/src" -name '*.java' -print0)
 
 if [[ ${#SOURCES[@]} -eq 0 ]]; then
@@ -44,12 +54,12 @@ if [[ ${#SOURCES[@]} -eq 0 ]]; then
     exit 1
 fi
 
-javac --release 8 -Xlint:-options -classpath "$ANDROID_JAR" -d "$BUILD/classes" "${SOURCES[@]}"
+javac --release 8 -Xlint:-options -classpath "$ANDROID_JAR:$ZXING_JAR" -d "$BUILD/classes" "${SOURCES[@]}"
 
 echo "[3/7] Converting to DEX..."
 mapfile -d '' CLASSES < <(find "$BUILD/classes" -name '*.class' -print0)
 
-d8 --min-api 23 --lib "$ANDROID_JAR" --output "$BUILD/dex" "${CLASSES[@]}"
+d8 --min-api 23 --lib "$ANDROID_JAR" --output "$BUILD/dex" "$ZXING_JAR" "${CLASSES[@]}"
 
 echo "[4/7] Packaging APK..."
 UNSIGNED="$BUILD/$NAME-unsigned.apk"
