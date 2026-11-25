@@ -783,20 +783,44 @@ public class PlayerActivity extends Activity {
             }
 
             case "RECOMMEND": {
-                StringBuilder context = new StringBuilder();
-                int contextCount = Math.min(queue.length(), 3);
-                for (int i = 0; i < contextCount; i++) {
-                    JSONObject queuedSong = queue.optJSONObject(i);
-                    if (queuedSong == null) continue;
-                    String title = queuedSong.optString("title","").trim();
+                // The song currently playing is the primary recommendation
+                // signal. Upcoming queue songs are only secondary context.
+                JSONObject currentSong = queue.optJSONObject(0);
+                String currentTitle = currentSong == null
+                    ? "" : currentSong.optString("title", "").trim();
+
+                StringBuilder upcomingContext = new StringBuilder();
+                int upcomingCount = Math.min(
+                    Math.max(0, queue.length() - 1), 2);
+
+                for (int i = 1; i <= upcomingCount; i++) {
+                    JSONObject upcomingSong = queue.optJSONObject(i);
+                    if (upcomingSong == null) continue;
+
+                    String title = upcomingSong.optString("title", "").trim();
                     if (title.isEmpty()) continue;
-                    if (context.length() > 0) context.append(" ");
-                    context.append(title);
+
+                    if (upcomingContext.length() > 0) {
+                        upcomingContext.append(" ");
+                    }
+                    upcomingContext.append(title);
                 }
 
-                String recommendationQuery = context.length() == 0
-                    ? "popular karaoke songs OPM English classics"
-                    : "songs similar to " + context.toString() + " karaoke";
+                String recommendationQuery;
+
+                if (currentTitle.isEmpty()) {
+                    recommendationQuery =
+                        "popular karaoke songs OPM English classics";
+                } else {
+                    recommendationQuery =
+                        "karaoke songs similar to " + currentTitle;
+
+                    if (upcomingContext.length() > 0) {
+                        recommendationQuery +=
+                            " related songs " + upcomingContext;
+                    }
+                }
+
                 searchRemoteVideos(recommendationQuery);
                 break;
             }
