@@ -250,6 +250,9 @@ public class MainActivity extends Activity {
         });
 
         setContentView(root);
+        if (uiProfile != null && uiProfile.isTelevision()) {
+            GlassTheme.applyFocusToTree(root, true);
+        }
 
         if (getApiKey().isEmpty()) {
             root.post(() -> {
