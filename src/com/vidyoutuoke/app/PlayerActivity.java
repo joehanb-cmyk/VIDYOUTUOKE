@@ -597,6 +597,9 @@ public class PlayerActivity extends Activity {
 
         screen.addView(drawerPanel,drawerParams);
         setContentView(screen);
+        if (uiProfile != null && uiProfile.isTelevision()) {
+            GlassTheme.applyFocusToTree(screen, true);
+        }
     }
 
     private void showDrawer() {
