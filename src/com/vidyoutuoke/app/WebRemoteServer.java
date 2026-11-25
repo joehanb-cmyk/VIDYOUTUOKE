@@ -129,9 +129,9 @@ public final class WebRemoteServer {
                 String query = new JSONObject(bodyText).optString("query").trim();
                 JSONArray songs = listener == null ? new JSONArray() : listener.search(query);
                 if (songs != null && songs.length() > 0) {
-                    JSONObject first = songs.optJSONObject(0);
-                    if (first != null && first.has("_searchError")) {
-                        json(out, 400, error(first.optString("_searchError", "Search failed")));
+                    JSONObject searchFirst = songs.optJSONObject(0);
+                    if (searchFirst != null && searchFirst.has("_searchError")) {
+                        json(out, 400, error(searchFirst.optString("_searchError", "Search failed")));
                         return;
                     }
                 }
