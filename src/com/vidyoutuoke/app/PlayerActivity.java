@@ -2,6 +2,8 @@ package com.vidyoutuoke.app;
 
 import android.app.Activity;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.content.res.Configuration;
 import android.content.SharedPreferences;
 import android.graphics.Color;
@@ -41,6 +43,8 @@ public class PlayerActivity extends Activity {
     private LinearLayout playerHeader, playbackControls;
     private View drawerHandle;
     private WebView webView;
+    private final Handler fullscreenQrHandler = new Handler(Looper.getMainLooper());
+    private Runnable hideFullscreenQr;
 
     private TextView nowPlaying, queueStatus, searchStatus;
     private Button playPauseButton, searchButton, refreshSearchButton;
@@ -344,38 +348,67 @@ public class PlayerActivity extends Activity {
                 frame.addView(nextSongOverlay, overlayParams);
                 updateNextSongOverlay();
 
-                // Keep a compact guest-pairing QR visible in the lower-right
-                // corner while karaoke is fullscreen.
+                // Keep the lyrics unobstructed: show only a small REMOTE
+                // launcher by default, and reveal the QR in a temporary popup.
                 String guestUrl = "http://"
                     + WebRemoteServer.getWifiIpAddress(PlayerActivity.this)
                     + ":" + WebRemoteServer.PORT + "/";
+
+                TextView remoteLogo = makeText("📱  REMOTE", 11, Color.WHITE, true);
+                remoteLogo.setGravity(Gravity.CENTER);
+                remoteLogo.setPadding(dp(13), 0, dp(13), 0);
+                remoteLogo.setBackground(GlassTheme.glassButton(dp(18), dp(1)));
+                remoteLogo.setElevation(dp(12));
+                remoteLogo.setClickable(true);
+                remoteLogo.setFocusable(true);
+                remoteLogo.setContentDescription("Show remote QR code");
+
+                FrameLayout.LayoutParams remoteLogoParams =
+                    new FrameLayout.LayoutParams(-2, dp(42),
+                        Gravity.TOP | Gravity.RIGHT);
+                remoteLogoParams.setMargins(0, dp(14), dp(14), 0);
+                frame.addView(remoteLogo, remoteLogoParams);
+
                 LinearLayout qrBadge = new LinearLayout(PlayerActivity.this);
                 qrBadge.setOrientation(LinearLayout.VERTICAL);
                 qrBadge.setGravity(Gravity.CENTER);
-                qrBadge.setPadding(dp(7), dp(6), dp(7), dp(7));
-                qrBadge.setBackground(GlassTheme.glassPanel(dp(10), dp(1)));
-                qrBadge.setElevation(dp(12));
+                qrBadge.setPadding(dp(10), dp(9), dp(10), dp(10));
+                qrBadge.setBackground(GlassTheme.glassPanel(dp(14), dp(1)));
+                qrBadge.setElevation(dp(14));
                 qrBadge.setClickable(false);
                 qrBadge.setFocusable(false);
+                qrBadge.setVisibility(View.GONE);
 
                 TextView qrLabel = makeText(
-                    "SCAN TO JOIN", 9, Color.WHITE, true);
+                    "SCAN TO JOIN", 10, Color.WHITE, true);
                 qrLabel.setGravity(Gravity.CENTER);
                 qrBadge.addView(qrLabel,
-                    new LinearLayout.LayoutParams(-1, dp(18)));
+                    new LinearLayout.LayoutParams(-1, dp(20)));
 
                 ImageView fullscreenQr = new ImageView(PlayerActivity.this);
                 fullscreenQr.setScaleType(ImageView.ScaleType.FIT_CENTER);
                 fullscreenQr.setBackgroundColor(Color.WHITE);
                 fullscreenQr.setPadding(dp(3), dp(3), dp(3), dp(3));
                 qrBadge.addView(fullscreenQr,
-                    new LinearLayout.LayoutParams(dp(104), dp(104)));
+                    new LinearLayout.LayoutParams(dp(150), dp(150)));
 
                 FrameLayout.LayoutParams qrBadgeParams =
                     new FrameLayout.LayoutParams(-2, -2,
-                        Gravity.BOTTOM | Gravity.RIGHT);
-                qrBadgeParams.setMargins(0, 0, dp(18), dp(18));
+                        Gravity.TOP | Gravity.RIGHT);
+                qrBadgeParams.setMargins(0, dp(64), dp(14), 0);
                 frame.addView(qrBadge, qrBadgeParams);
+
+                remoteLogo.setOnClickListener(v -> {
+                    qrBadge.setVisibility(View.VISIBLE);
+                    if (hideFullscreenQr != null) {
+                        fullscreenQrHandler.removeCallbacks(hideFullscreenQr);
+                    }
+                    hideFullscreenQr = () -> {
+                        qrBadge.setVisibility(View.GONE);
+                        hideFullscreenQr = null;
+                    };
+                    fullscreenQrHandler.postDelayed(hideFullscreenQr, 10000);
+                });
 
                 new Thread(() -> {
                     HttpURLConnection connection = null;
@@ -427,6 +460,10 @@ public class PlayerActivity extends Activity {
                 if (fullscreenView == null) return;
 
                 fullscreenView = null;
+                if (hideFullscreenQr != null) {
+                    fullscreenQrHandler.removeCallbacks(hideFullscreenQr);
+                    hideFullscreenQr = null;
+                }
                 setContentView(screen);
 
                 if (karaokeFullscreen) {
@@ -1799,6 +1836,10 @@ public class PlayerActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (hideFullscreenQr != null) {
+            fullscreenQrHandler.removeCallbacks(hideFullscreenQr);
+            hideFullscreenQr = null;
+        }
         // Configuration changes handled in the manifest do not recreate this
         // Activity. If another configuration does recreate it, do not treat
         // that lifecycle transition as the end of the karaoke session.
