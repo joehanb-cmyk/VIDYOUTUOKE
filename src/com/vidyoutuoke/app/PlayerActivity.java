@@ -752,11 +752,13 @@ public class PlayerActivity extends Activity {
             @Override
             public JSONArray search(String query) {
                 final JSONArray[] result = {new JSONArray()};
+                final boolean[] completed = {false};
                 final Object lock = new Object();
                 searchSmartSongs(query, new SmartSearchCallback() {
                     @Override public void onResults(JSONArray songs) {
                         synchronized (lock) {
                             result[0] = songs == null ? new JSONArray() : songs;
+                            completed[0] = true;
                             lock.notifyAll();
                         }
                     }
@@ -766,13 +768,20 @@ public class PlayerActivity extends Activity {
                                 result[0] = new JSONArray().put(
                                     new JSONObject().put("_searchError", message));
                             } catch (Exception ignored) {}
+                            completed[0] = true;
                             lock.notifyAll();
                         }
                     }
                 });
                 synchronized (lock) {
-                    try { lock.wait(25000); }
-                    catch (InterruptedException e) {
+                    try {
+                        long deadline = System.currentTimeMillis() + 25000;
+                        while (!completed[0]) {
+                            long remaining = deadline - System.currentTimeMillis();
+                            if (remaining <= 0) break;
+                            lock.wait(remaining);
+                        }
+                    } catch (InterruptedException e) {
                         Thread.currentThread().interrupt();
                     }
                 }
