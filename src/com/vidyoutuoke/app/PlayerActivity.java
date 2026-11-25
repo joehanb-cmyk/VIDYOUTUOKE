@@ -48,6 +48,7 @@ public class PlayerActivity extends Activity {
     private Button remoteButton;
     private RemoteServer remoteServer;
     private WebRemoteServer webRemoteServer;
+    private TextView nextSongOverlay;
     private UiProfile uiProfile;
 
     private JSONArray queue;
@@ -163,6 +164,20 @@ public class PlayerActivity extends Activity {
                     (int)(width * 0.65f), Math.max(dp(220), (int)(width * 0.38f))));
             });
         }
+    }
+
+    private void updateNextSongOverlay() {
+        if (nextSongOverlay == null) return;
+        JSONObject next = queue != null && queue.length() > 1
+            ? queue.optJSONObject(1) : null;
+        if (next == null) {
+            nextSongOverlay.setVisibility(View.GONE);
+            return;
+        }
+        String title = next.optString("title", "Next song");
+        String requester = next.optString("requestedBy", "Host");
+        nextSongOverlay.setText("UP NEXT  ·  " + title + "\\nREQUESTED BY  ·  " + requester);
+        nextSongOverlay.setVisibility(View.VISIBLE);
     }
 
     private void applyImmersiveSystemUi() {
@@ -311,6 +326,19 @@ public class PlayerActivity extends Activity {
 
                 frame.addView(view,
                     new FrameLayout.LayoutParams(-1,-1));
+
+                nextSongOverlay = makeText("", 15, Color.WHITE, true);
+                nextSongOverlay.setGravity(Gravity.CENTER);
+                nextSongOverlay.setPadding(dp(16), dp(10), dp(16), dp(10));
+                nextSongOverlay.setBackground(GlassTheme.glassPanel(dp(14), dp(1)));
+                nextSongOverlay.setClickable(false);
+                nextSongOverlay.setFocusable(false);
+                FrameLayout.LayoutParams overlayParams =
+                    new FrameLayout.LayoutParams(-1, -2,
+                        Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+                overlayParams.setMargins(dp(18), dp(18), dp(18), 0);
+                frame.addView(nextSongOverlay, overlayParams);
+                updateNextSongOverlay();
 
                 frame.setBackgroundColor(Color.BLACK);
                 setContentView(frame);
@@ -1452,6 +1480,7 @@ public class PlayerActivity extends Activity {
     }
 
     private void renderQueue() {
+        updateNextSongOverlay();
         showingSearchResults = false;
         queueList.removeAllViews();
 
