@@ -751,7 +751,32 @@ public class PlayerActivity extends Activity {
 
             @Override
             public JSONArray search(String query) {
-                return SongCatalog.searchCatalog(PlayerActivity.this, query, 15);
+                final JSONArray[] result = {new JSONArray()};
+                final Object lock = new Object();
+                searchSmartSongs(query, new SmartSearchCallback() {
+                    @Override public void onResults(JSONArray songs) {
+                        synchronized (lock) {
+                            result[0] = songs == null ? new JSONArray() : songs;
+                            lock.notifyAll();
+                        }
+                    }
+                    @Override public void onError(String message) {
+                        synchronized (lock) {
+                            try {
+                                result[0] = new JSONArray().put(
+                                    new JSONObject().put("_searchError", message));
+                            } catch (Exception ignored) {}
+                            lock.notifyAll();
+                        }
+                    }
+                });
+                synchronized (lock) {
+                    try { lock.wait(25000); }
+                    catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                    }
+                }
+                return result[0];
             }
 
             @Override
@@ -959,185 +984,143 @@ public class PlayerActivity extends Activity {
         }
     }
 
-    private void searchRemoteVideos(String query) {
-        String cleanQuery = query == null ? "" : query.trim();
+    private interface SmartSearchCallback {
+        void onResults(JSONArray songs);
+        void onError(String message);
+    }
 
+    private void searchRemoteVideos(String query) {
+        searchSmartSongs(query, new SmartSearchCallback() {
+            @Override public void onResults(JSONArray songs) {
+                sendRemoteSearchResults(songs);
+            }
+            @Override public void onError(String message) {
+                try {
+                    JSONObject error = new JSONObject();
+                    error.put("type", "SEARCH_ERROR");
+                    error.put("message", message);
+                    if (remoteServer != null) remoteServer.send(error);
+                } catch (Exception ignored) {}
+            }
+        });
+    }
+
+    // Shared smart search engine for the built-in Android Remote and Web Remote.
+    // All YouTube API requests are made by the Host; the API key never leaves it.
+    private void searchSmartSongs(String query, SmartSearchCallback callback) {
+        String cleanQuery = query == null ? "" : query.trim();
         if (cleanQuery.isEmpty()) {
+            callback.onResults(new JSONArray());
             return;
         }
 
         SongCatalog.rememberSearch(this, cleanQuery);
 
-        // Check the Host's saved query cache first.
-        JSONArray cached =
-            SongCatalog.getCachedResults(this, cleanQuery);
-
+        JSONArray cached = SongCatalog.getCachedResults(this, cleanQuery);
         if (cached != null) {
-            JSONArray combined =
-                SongCatalog.mergeCatalogSongs(
-                    this, cleanQuery, cached, 15);
-            sendRemoteSearchResults(combined);
+            callback.onResults(SongCatalog.mergeCatalogSongs(
+                this, cleanQuery, cached, 15));
             return;
         }
 
-        String apiKey = prefs().getString("youtube_api_key","");
-
+        String apiKey = prefs().getString("youtube_api_key", "");
         if (apiKey.isEmpty()) {
-            JSONArray local =
-                SongCatalog.searchCatalog(this, cleanQuery, 15);
-
-            if (local.length() > 0) {
-                sendRemoteSearchResults(local);
-                return;
-            }
-
-            try {
-                JSONObject error = new JSONObject();
-                error.put("type","SEARCH_ERROR");
-                error.put("message","YouTube API key is missing on Host.");
-                remoteServer.send(error);
-            } catch (Exception ignored) {
-            }
+            JSONArray local = SongCatalog.searchCatalog(this, cleanQuery, 15);
+            if (local.length() > 0) callback.onResults(local);
+            else callback.onError("YouTube API key is missing on Host. Add it in Host Settings.");
             return;
         }
 
         new Thread(() -> {
             HttpURLConnection connection = null;
-
             try {
-                String smartQuery =
-                    cleanQuery +
-                    " karaoke OR instrumental OR minus one OR sing along";
-
-                String params =
-                    "part=snippet&type=video" +
-                    "&videoEmbeddable=true&maxResults=15" +
-                    "&order=relevance&q=" +
-                    URLEncoder.encode(smartQuery,"UTF-8") +
-                    "&key=" +
-                    URLEncoder.encode(apiKey,"UTF-8");
+                String smartQuery = cleanQuery
+                    + " karaoke OR instrumental OR minus one OR sing along";
+                String params = "part=snippet&type=video"
+                    + "&videoEmbeddable=true&maxResults=15"
+                    + "&order=relevance&q="
+                    + URLEncoder.encode(smartQuery, "UTF-8")
+                    + "&key=" + URLEncoder.encode(apiKey, "UTF-8");
 
                 URL url = new URL(
-                    "https://www.googleapis.com/youtube/v3/search?"
-                    + params);
-
-                connection = (HttpURLConnection)url.openConnection();
+                    "https://www.googleapis.com/youtube/v3/search?" + params);
+                connection = (HttpURLConnection) url.openConnection();
                 connection.setRequestMethod("GET");
                 connection.setConnectTimeout(15000);
                 connection.setReadTimeout(20000);
-
                 connection.setRequestProperty(
-                    "X-Android-Package","com.vidyoutuoke.app");
-
+                    "X-Android-Package", "com.vidyoutuoke.app");
                 connection.setRequestProperty(
                     "X-Android-Cert",
                     "D57B7E238A186B02B51654054CE18F10FE6806F2");
 
                 int code = connection.getResponseCode();
-
                 InputStream stream = code >= 200 && code < 300
                     ? connection.getInputStream()
                     : connection.getErrorStream();
-
                 BufferedReader reader = new BufferedReader(
-                    new InputStreamReader(stream,"UTF-8"));
-
+                    new InputStreamReader(stream, "UTF-8"));
                 StringBuilder response = new StringBuilder();
                 String line;
-
-                while ((line = reader.readLine()) != null) {
-                    response.append(line);
-                }
-
+                while ((line = reader.readLine()) != null) response.append(line);
                 reader.close();
 
                 if (code < 200 || code >= 300) {
-                    throw new Exception("YouTube HTTP " + code);
+                    throw new Exception("YouTube HTTP " + code + ": " + response);
                 }
 
-                JSONObject data =
-                    new JSONObject(response.toString());
-
+                JSONObject data = new JSONObject(response.toString());
                 JSONArray items = data.optJSONArray("items");
                 JSONArray matches = new JSONArray();
 
                 if (items != null) {
-                    for (int i=0;i<items.length();i++) {
+                    for (int i = 0; i < items.length(); i++) {
                         JSONObject item = items.optJSONObject(i);
                         if (item == null) continue;
-
                         JSONObject id = item.optJSONObject("id");
                         JSONObject snippet = item.optJSONObject("snippet");
-
                         if (id == null || snippet == null) continue;
 
                         String videoId = id.optString("videoId");
                         String title = snippet.optString("title");
-                        String description =
-                            snippet.optString("description");
-                        String channel =
-                            snippet.optString("channelTitle");
+                        String description = snippet.optString("description");
+                        String channel = snippet.optString("channelTitle");
 
-                        if (!videoId.matches("[A-Za-z0-9_-]{11}")) {
-                            continue;
-                        }
-
-                        if (!hasKaraokeKeyword(title,description)) {
-                            continue;
-                        }
+                        if (!videoId.matches("[A-Za-z0-9_-]{11}")) continue;
+                        if (!hasKaraokeKeyword(title, description)) continue;
 
                         String thumbnailUrl = "";
-                        JSONObject thumbs =
-                            snippet.optJSONObject("thumbnails");
-
+                        JSONObject thumbs = snippet.optJSONObject("thumbnails");
                         if (thumbs != null) {
-                            JSONObject medium =
-                                thumbs.optJSONObject("medium");
-
-                            if (medium != null) {
-                                thumbnailUrl = medium.optString("url");
-                            }
+                            JSONObject medium = thumbs.optJSONObject("medium");
+                            if (medium != null) thumbnailUrl = medium.optString("url");
                         }
 
                         JSONObject song = new JSONObject();
-                        song.put("id",videoId);
-                        song.put("title",title);
-                        song.put("channel",channel);
-                        song.put("description",description);
-                        song.put("thumbnail",thumbnailUrl);
-
+                        song.put("id", videoId);
+                        song.put("title", title);
+                        song.put("channel", channel);
+                        song.put("description", description);
+                        song.put("thumbnail", thumbnailUrl);
                         matches.put(song);
                     }
                 }
 
                 matches = SongCatalog.mergeCatalogSongs(
                     this, cleanQuery, matches, 15);
-
-                // Save combined fresh results to the Host catalog/cache.
                 SongCatalog.cacheResults(this, cleanQuery, matches);
-
-                sendRemoteSearchResults(matches);
-
+                callback.onResults(matches);
             } catch (Exception e) {
-                try {
-                    JSONObject error = new JSONObject();
-                    String detail = e.getMessage();
-
-                    if (detail == null || detail.trim().isEmpty()) {
-                        detail = "No exception message available";
-                    }
-
-                    error.put("type","SEARCH_ERROR");
-                    error.put("message",
-                        "Search failed (" +
-                        e.getClass().getSimpleName() + "): " + detail);
-                    remoteServer.send(error);
-                } catch (Exception ignored) {
+                String detail = e.getMessage();
+                if (detail == null || detail.trim().isEmpty()) {
+                    detail = "No exception message available";
                 }
+                callback.onError("Search failed (" +
+                    e.getClass().getSimpleName() + "): " + detail);
             } finally {
                 if (connection != null) connection.disconnect();
             }
-        },"VIDYOUTUOKE-RemoteSearch").start();
+        }, "VIDYOUTUOKE-SmartSearch").start();
     }
 
     private void sendRemoteSearchResults(JSONArray matches) {
