@@ -345,6 +345,71 @@ public class PlayerActivity extends Activity {
                 frame.addView(nextSongOverlay, overlayParams);
                 updateNextSongOverlay();
 
+                // Keep a compact guest-pairing QR visible in the lower-right
+                // corner while karaoke is fullscreen.
+                String guestUrl = "http://"
+                    + RemoteServer.getWifiIpAddress(PlayerActivity.this)
+                    + ":" + WebRemoteServer.PORT + "/";
+                LinearLayout qrBadge = new LinearLayout(PlayerActivity.this);
+                qrBadge.setOrientation(LinearLayout.VERTICAL);
+                qrBadge.setGravity(Gravity.CENTER);
+                qrBadge.setPadding(dp(7), dp(6), dp(7), dp(7));
+                qrBadge.setBackground(GlassTheme.glassPanel(dp(10), dp(1)));
+                qrBadge.setElevation(dp(12));
+                qrBadge.setClickable(false);
+                qrBadge.setFocusable(false);
+
+                TextView qrLabel = makeText(
+                    "SCAN TO JOIN", 9, Color.WHITE, true);
+                qrLabel.setGravity(Gravity.CENTER);
+                qrBadge.addView(qrLabel,
+                    new LinearLayout.LayoutParams(-1, dp(18)));
+
+                ImageView fullscreenQr = new ImageView(PlayerActivity.this);
+                fullscreenQr.setScaleType(ImageView.ScaleType.FIT_CENTER);
+                fullscreenQr.setBackgroundColor(Color.WHITE);
+                fullscreenQr.setPadding(dp(3), dp(3), dp(3), dp(3));
+                qrBadge.addView(fullscreenQr,
+                    new LinearLayout.LayoutParams(dp(104), dp(104)));
+
+                FrameLayout.LayoutParams qrBadgeParams =
+                    new FrameLayout.LayoutParams(-2, -2,
+                        Gravity.BOTTOM | Gravity.RIGHT);
+                qrBadgeParams.setMargins(0, 0, dp(18), dp(18));
+                frame.addView(qrBadge, qrBadgeParams);
+
+                new Thread(() -> {
+                    HttpURLConnection connection = null;
+                    Bitmap bitmap = null;
+                    try {
+                        String qrEndpoint =
+                            "https://api.qrserver.com/v1/create-qr-code/?size=320x320&margin=8&data="
+                            + URLEncoder.encode(guestUrl, "UTF-8");
+                        connection = (HttpURLConnection)
+                            new URL(qrEndpoint).openConnection();
+                        connection.setConnectTimeout(10000);
+                        connection.setReadTimeout(15000);
+                        connection.setRequestMethod("GET");
+                        try (InputStream stream = connection.getInputStream()) {
+                            bitmap = BitmapFactory.decodeStream(stream);
+                        }
+                    } catch (Exception e) {
+                        android.util.Log.w("VIDYOUTUOKE",
+                            "Fullscreen guest QR load failed", e);
+                    } finally {
+                        if (connection != null) connection.disconnect();
+                    }
+                    final Bitmap qrBitmap = bitmap;
+                    runOnUiThread(() -> {
+                        if (qrBitmap != null && fullscreenView != null
+                            && qrBadge.getParent() == frame) {
+                            fullscreenQr.setImageBitmap(qrBitmap);
+                        } else if (qrBadge.getParent() == frame) {
+                            qrLabel.setText("REMOTE LINK IN MENU");
+                        }
+                    });
+                }, "VIDYOUTUOKE-FullscreenQR").start();
+
                 frame.setBackgroundColor(Color.BLACK);
                 setContentView(frame);
 
