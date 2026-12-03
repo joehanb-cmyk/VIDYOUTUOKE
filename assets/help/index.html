@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101522">
+<title>VIDYOUTUOKE - YouTube API Guide</title>
+<style>
+:root{color-scheme:dark;--panel:#151e30;--line:#293750;--text:#edf3ff;--muted:#aab8ce;--accent:#52d6c7;--blue:#83aaff}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at top,#1b3150,#0b1020 65%);color:var(--text);font:16px/1.65 system-ui,Arial,sans-serif}
+main{width:min(900px,92%);margin:34px auto 70px}.hero,.step,.note{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:22px;margin:16px 0}
+.eyebrow{color:var(--accent);font-size:12px;font-weight:800;letter-spacing:2px}
+h1{font-size:clamp(27px,6vw,42px);line-height:1.12}h2{font-size:21px;margin:0 0 8px}
+.muted,.small{color:var(--muted)}.small{font-size:13px}
+.num{display:inline-grid;place-items:center;width:30px;height:30px;border-radius:50%;background:#244b59;color:#8ff4e4;margin-right:8px}
+a{color:var(--blue);overflow-wrap:anywhere}.link{display:inline-block;margin:6px 8px 4px 0;padding:9px 13px;border:1px solid #405575;border-radius:10px;text-decoration:none}
+code,pre{background:#0a1221;border:1px solid #2b3c55;border-radius:8px}code{padding:3px 6px;overflow-wrap:anywhere}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;padding:14px;font-size:13px}
+li{margin:6px 0}.warning{border-color:#725c32}footer{text-align:center;color:var(--muted);font-size:12px;margin-top:28px}
+</style>
+</head>
+<body><main>
+<section class="hero">
+<div class="eyebrow">VIDYOUTUOKE · BEGINNER GUIDE</div>
+<h1>Connect your own YouTube Data API key</h1>
+<p class="muted">Create a Google Cloud project, enable YouTube Data API v3, create your own key, and add it to VIDYOUTUOKE.</p>
+<a class="link" href="https://console.cloud.google.com/">Google Cloud Console ↗</a>
+<a class="link" href="https://developers.google.com/youtube/v3/getting-started">Official YouTube guide ↗</a>
+</section>
+
+<section class="step"><h2><span class="num">1</span>Create a Google Cloud project</h2>
+<ol><li>Sign in to Google Cloud Console.</li><li>Open the project selector at the top.</li><li>Choose <b>New Project</b> and give it a name, such as My VIDYOUTUOKE.</li><li>Create it and make sure the new project is selected.</li></ol></section>
+
+<section class="step"><h2><span class="num">2</span>Enable YouTube Data API v3</h2>
+<p>Open the API Library page. Confirm the correct project is selected, then click <b>Enable</b>.</p>
+<a class="link" href="https://console.cloud.google.com/apis/library/youtube.googleapis.com">Enable YouTube Data API v3 ↗</a>
+</section>
+
+<section class="step"><h2><span class="num">3</span>Create your API key</h2>
+<ol><li>Open <b>APIs &amp; Services → Credentials</b>.</li><li>Choose <b>+ Create Credentials → API key</b>.</li><li>Copy the generated key and keep it private.</li><li>Open the key settings to configure restrictions.</li></ol>
+<a class="link" href="https://console.cloud.google.com/apis/credentials">Open Credentials ↗</a>
+</section>
+
+<section class="step"><h2><span class="num">4</span>Restrict your API key</h2>
+<p><b>Application restrictions:</b> select <b>Android apps</b> and add:</p>
+<ul><li>Package name: <code>com.vidyoutuoke.app</code></li><li>Official build SHA-1:</li></ul>
+<pre>D5:7B:7E:23:8A:18:6B:02:B5:16:54:CE:18:F1:0F:E6:80:6F:F2</pre>
+<p><b>API restrictions:</b> choose <b>Restrict key</b> and select <b>YouTube Data API v3</b>. Save.</p>
+<p class="small">A custom build signed with a different certificate needs that build's own SHA-1 fingerprint.</p>
+</section>
+
+<section class="step"><h2><span class="num">5</span>Add the key to VIDYOUTUOKE</h2>
+<ol><li>Copy your API key.</li><li>Open VIDYOUTUOKE.</li><li>Tap the existing <b>API KEY</b> button.</li><li>Paste your key and save it.</li><li>Try searching for a karaoke song.</li></ol>
+</section>
+
+<section class="step"><h2><span class="num">6</span>Optional API test</h2>
+<p>Replace <code>YOUR_API_KEY</code> with your key. Do not share a URL containing your private key.</p>
+<pre>https://www.googleapis.com/youtube/v3/search?part=snippet&amp;type=video&amp;videoEmbeddable=true&amp;maxResults=5&amp;q=karaoke&amp;key=YOUR_API_KEY</pre>
+<p>A successful response contains JSON with an <code>items</code> array.</p>
+</section>
+
+<section class="note warning"><h2>Quota and troubleshooting</h2>
+<ul><li><b>Search quota:</b> the default allocation currently allows 100 <code>search.list</code> calls per day.</li><li><b>403 quotaExceeded:</b> your daily search-call allocation may be used up.</li><li><b>403 accessNotConfigured:</b> check that YouTube Data API v3 is enabled in the selected project.</li><li><b>Invalid API key:</b> check that the complete key was copied and saved.</li><li><b>Android restriction error:</b> verify the package name and SHA-1 match the installed app.</li></ul>
+<a class="link" href="https://developers.google.com/youtube/data/determine_quota_cost">Official quota documentation ↗</a>
+</section>
+<footer>Every VIDYOUTUOKE user should create and use their own API key. Keep it private.</footer>
+</main></body></html>

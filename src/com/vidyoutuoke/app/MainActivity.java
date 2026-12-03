@@ -24,6 +24,8 @@ import java.net.HttpURLConnection;
 import java.io.BufferedReader;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 public class MainActivity extends Activity {
 
@@ -35,6 +37,7 @@ public class MainActivity extends Activity {
     private final int white = Color.WHITE;
     private final int muted = Color.rgb(170,170,185);
 
+    private AuroraBackgroundView auroraBackground;
     private EditText searchInput;
     private LinearLayout results;
     private TextView status;
@@ -43,6 +46,11 @@ public class MainActivity extends Activity {
     private Button queueButton;
     private SharedPreferences prefs;
     private UiProfile uiProfile;
+    private WebRemoteServer webRemoteServer;
+    private boolean launchingPlayerFromRemote;
+    private ImageView remoteQrImage;
+    private TextView remoteUrlText;
+    private String loadedRemoteQrUrl = "";
 
     private int dp(float value) {
         return uiProfile != null
@@ -78,7 +86,7 @@ public class MainActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(18),dp(20),dp(18),dp(12));
-        root.setBackground(GlassTheme.background());
+        root.setBackgroundColor(Color.TRANSPARENT);
 
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
@@ -125,8 +133,10 @@ public class MainActivity extends Activity {
         tagline.setPadding(dp(5),dp(8),0,dp(2));
         root.addView(tagline);
 
+        buildMainRemoteCard(root);
+
         View gap = new View(this);
-        root.addView(gap,new LinearLayout.LayoutParams(1,dp(22)));
+        root.addView(gap,new LinearLayout.LayoutParams(1,dp(8)));
 
         TextView findTitle = makeText(
             "Find your next song",22,white,true);
@@ -232,7 +242,16 @@ public class MainActivity extends Activity {
             searchVideos(query, true);
         });
 
-        setContentView(root);
+        FrameLayout page = new FrameLayout(this);
+
+        auroraBackground = new AuroraBackgroundView(this);
+        page.addView(auroraBackground,
+            new FrameLayout.LayoutParams(-1, -1));
+
+        page.addView(root,
+            new FrameLayout.LayoutParams(-1, -1));
+
+        setContentView(page);
         if (uiProfile != null && uiProfile.isTelevision()) {
             GlassTheme.applyFocusToTree(root, true);
         }
@@ -246,6 +265,257 @@ public class MainActivity extends Activity {
         }
     }
 
+
+    private void buildMainRemoteCard(LinearLayout root) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.HORIZONTAL);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setPadding(dp(10), dp(8), dp(10), dp(8));
+        card.setBackground(GlassTheme.glassPanel(dp(14), dp(1)));
+
+        remoteQrImage = new ImageView(this);
+        remoteQrImage.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        remoteQrImage.setBackground(rounded(Color.WHITE, 8));
+        remoteQrImage.setPadding(dp(4), dp(4), dp(4), dp(4));
+
+        card.addView(remoteQrImage,
+            new LinearLayout.LayoutParams(dp(100), dp(100)));
+
+        LinearLayout details = new LinearLayout(this);
+        details.setOrientation(LinearLayout.VERTICAL);
+        details.setPadding(dp(12), 0, 0, 0);
+
+        TextView heading = makeText(
+            "GUEST WEB REMOTE", 14, Color.rgb(225,205,255), true);
+        details.addView(heading);
+
+        TextView instruction = makeText(
+            "Scan to connect your phone and reserve songs.",
+            11, muted, false);
+        instruction.setPadding(0, dp(5), 0, dp(5));
+        details.addView(instruction);
+
+        remoteUrlText = makeText("", 11, white, false);
+        remoteUrlText.setTextIsSelectable(true);
+        details.addView(remoteUrlText);
+
+        card.addView(details, new LinearLayout.LayoutParams(0, -2, 1));
+        root.addView(card, new LinearLayout.LayoutParams(-1, -2));
+
+        loadMainRemoteQr();
+    }
+
+    private void loadMainRemoteQr() {
+        if (remoteQrImage == null) return;
+
+        String ip = WebRemoteServer.getWifiIpAddress(this);
+        String remoteUrl = "http://" + ip + ":" + WebRemoteServer.PORT + "/";
+        remoteUrlText.setText(remoteUrl);
+
+        if (remoteUrl.equals(loadedRemoteQrUrl)) return;
+        loadedRemoteQrUrl = remoteUrl;
+
+        new Thread(() -> {
+            HttpURLConnection connection = null;
+            android.graphics.Bitmap bitmap = null;
+            try {
+                String endpoint =
+                    "https://api.qrserver.com/v1/create-qr-code/"
+                    + "?size=320x320&margin=8&data="
+                    + URLEncoder.encode(remoteUrl, "UTF-8");
+
+                connection = (HttpURLConnection)
+                    new URL(endpoint).openConnection();
+                connection.setConnectTimeout(8000);
+                connection.setReadTimeout(12000);
+
+                try (InputStream stream = connection.getInputStream()) {
+                    bitmap = BitmapFactory.decodeStream(stream);
+                }
+            } catch (Exception e) {
+                android.util.Log.w("VIDYOUTUOKE",
+                    "Main remote QR load failed", e);
+            } finally {
+                if (connection != null) connection.disconnect();
+            }
+
+            final android.graphics.Bitmap result = bitmap;
+            runOnUiThread(() -> {
+                if (remoteQrImage != null && result != null) {
+                    remoteQrImage.setImageBitmap(result);
+                }
+            });
+        }, "VIDYOUTUOKE-MainQR").start();
+    }
+
+    private WebRemoteServer.Listener createMainRemoteListener() {
+        return new WebRemoteServer.Listener() {
+            @Override
+            public JSONObject getState() {
+                JSONObject state = new JSONObject();
+                try {
+                    JSONArray queue = loadQueue();
+                    JSONArray displayQueue = new JSONArray();
+                    displayQueue.put(JSONObject.NULL);
+                    for (int i = 0; i < queue.length(); i++) {
+                        displayQueue.put(queue.optJSONObject(i));
+                    }
+                    state.put("type", "STATE");
+                    state.put("playing", false);
+                    state.put("queue", displayQueue);
+                    state.put("current", JSONObject.NULL);
+                } catch (Exception ignored) {}
+                return state;
+            }
+
+            @Override
+            public JSONArray search(String query) {
+                JSONArray songs = new JSONArray();
+                HttpURLConnection connection = null;
+
+                try {
+                    String apiKey = getApiKey();
+                    if (apiKey == null || apiKey.trim().isEmpty()) {
+                        throw new Exception("Host YouTube API key is not configured.");
+                    }
+
+                    String cleanQuery = query == null ? "" : query.trim();
+                    if (cleanQuery.isEmpty()) return songs;
+
+                    String smartQuery = buildSmartQuery(cleanQuery);
+                    String params =
+                        "part=snippet&type=video"
+                        + "&videoEmbeddable=true&maxResults=15"
+                        + "&order=relevance&q="
+                        + URLEncoder.encode(smartQuery, "UTF-8")
+                        + "&key=" + URLEncoder.encode(apiKey, "UTF-8");
+
+                    URL url = new URL(
+                        "https://www.googleapis.com/youtube/v3/search?" + params);
+
+                    connection = (HttpURLConnection) url.openConnection();
+                    connection.setRequestMethod("GET");
+                    connection.setConnectTimeout(15000);
+                    connection.setReadTimeout(20000);
+                    connection.setRequestProperty(
+                        "X-Android-Package", "com.vidyoutuoke.app");
+                    connection.setRequestProperty(
+                        "X-Android-Cert",
+                        "D57B7E238A186B02B51654054CE18F10FE6806F2");
+
+                    int code = connection.getResponseCode();
+                    InputStream stream = code >= 200 && code < 300
+                        ? connection.getInputStream()
+                        : connection.getErrorStream();
+
+                    StringBuilder response = new StringBuilder();
+                    try (BufferedReader reader = new BufferedReader(
+                            new InputStreamReader(stream, "UTF-8"))) {
+                        String line;
+                        while ((line = reader.readLine()) != null) {
+                            response.append(line);
+                        }
+                    }
+
+                    if (code < 200 || code >= 300) {
+                        throw new Exception("YouTube search HTTP " + code);
+                    }
+
+                    JSONObject data = new JSONObject(response.toString());
+                    JSONArray items = data.optJSONArray("items");
+
+                    if (items != null) {
+                        for (int i = 0; i < items.length(); i++) {
+                            JSONObject item = items.optJSONObject(i);
+                            if (item == null) continue;
+
+                            JSONObject id = item.optJSONObject("id");
+                            JSONObject snippet = item.optJSONObject("snippet");
+                            if (id == null || snippet == null) continue;
+
+                            String videoId = id.optString("videoId");
+                            String title = snippet.optString("title");
+                            String description = snippet.optString("description");
+                            String channel = snippet.optString("channelTitle");
+
+                            if (!videoId.matches("[A-Za-z0-9_-]{11}")) continue;
+                            if (!hasKaraokeKeyword(title, description)) continue;
+
+                            String thumbnail = "";
+                            JSONObject thumbs = snippet.optJSONObject("thumbnails");
+                            if (thumbs != null) {
+                                JSONObject medium = thumbs.optJSONObject("medium");
+                                if (medium != null) {
+                                    thumbnail = medium.optString("url");
+                                }
+                            }
+
+                            songs.put(makeSong(
+                                videoId, title, channel, description, thumbnail));
+                        }
+                    }
+                } catch (Exception e) {
+                    try {
+                        songs.put(new JSONObject().put(
+                            "_searchError",
+                            e.getMessage() == null ? "Search failed." : e.getMessage()
+                        ));
+                    } catch (Exception ignored) {}
+                } finally {
+                    if (connection != null) connection.disconnect();
+                }
+
+                return songs;
+            }
+
+            @Override
+            public boolean reserve(String guestName, JSONObject song) {
+                final boolean[] result = {false};
+                final CountDownLatch latch = new CountDownLatch(1);
+
+                runOnUiThread(() -> {
+                    try {
+                        result[0] = addToQueue(song, guestName);
+                    } finally {
+                        latch.countDown();
+                    }
+                });
+
+                try {
+                    return latch.await(10, TimeUnit.SECONDS) && result[0];
+                } catch (InterruptedException e) {
+                    Thread.currentThread().interrupt();
+                    return false;
+                }
+            }
+
+            @Override
+            public void control(String action) {
+                runOnUiThread(() -> {
+                    if (!"NEXT".equals(action) &&
+                        !"PLAY_PAUSE".equals(action)) {
+                        return;
+                    }
+
+                    if (launchingPlayerFromRemote) return;
+
+                    JSONArray currentQueue = loadQueue();
+                    if (currentQueue.length() == 0) {
+                        Toast.makeText(
+                            MainActivity.this,
+                            "The queue is empty. Reserve a song first.",
+                            Toast.LENGTH_SHORT
+                        ).show();
+                        return;
+                    }
+
+                    launchingPlayerFromRemote = true;
+                    openPlayer(currentQueue);
+                });
+            }
+        };
+    }
+
     @Override
     public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
@@ -257,7 +527,24 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        if (prefs != null) updateQueueButton();
+        if (auroraBackground != null) {
+            auroraBackground.resumeAnimation();
+        }
+        launchingPlayerFromRemote = false;
+        if (prefs != null) {
+            updateQueueButton();
+            webRemoteServer = WebRemoteServer.getOrCreate(
+                createMainRemoteListener(), getApplicationContext()
+            );
+        }
+    }
+
+    @Override
+    protected void onPause() {
+        if (auroraBackground != null) {
+            auroraBackground.pauseAnimation();
+        }
+        super.onPause();
     }
 
     private String getApiKey() {
@@ -310,21 +597,40 @@ public class MainActivity extends Activity {
     }
 
     private boolean addToQueue(JSONObject song) {
+        return addToQueue(song, "");
+    }
+
+    private boolean addToQueue(JSONObject song, String requestedBy) {
+        if (song == null) return false;
+
         JSONArray queue = loadQueue();
         String id = song.optString("id");
 
-        if (containsSong(queue,id)) {
+        if (id.isEmpty() || containsSong(queue,id)) {
             Toast.makeText(this,
                 "Already in queue.",Toast.LENGTH_SHORT).show();
             return false;
         }
 
-        queue.put(song);
-        SongCatalog.markQueued(this, song);
+        JSONObject queuedSong;
+        try {
+            queuedSong = new JSONObject(song.toString());
+            if (requestedBy != null && !requestedBy.trim().isEmpty()) {
+                queuedSong.put("requestedBy", requestedBy.trim());
+            }
+        } catch (Exception e) {
+            return false;
+        }
+
+        queue.put(queuedSong);
+        SongCatalog.markQueued(this, queuedSong);
         saveQueue(queue);
 
         Toast.makeText(this,
-            "Added to queue!",Toast.LENGTH_SHORT).show();
+            requestedBy == null || requestedBy.trim().isEmpty()
+                ? "Added to queue!"
+                : requestedBy + " reserved a song!",
+            Toast.LENGTH_SHORT).show();
         return true;
     }
 

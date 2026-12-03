@@ -10,6 +10,7 @@ import android.text.InputType;
 import android.text.Html;
 import android.text.method.LinkMovementMethod;
 import android.view.View;
+import android.webkit.WebView;
 import android.widget.*;
 
 import java.net.HttpURLConnection;
@@ -50,42 +51,18 @@ public class ApiKeySettings {
     }
 
     private static void showGuide(Activity a, Runnable onContinue) {
-        String guideHtml =
-            "<b>STEP 1 — Open Google Cloud Console</b><br>" +
-            "Open Google Cloud Console and sign in with your Google account.<br>" +
-            "<a href='" + CONSOLE + "'>" + CONSOLE + "</a><br><br>" +
+        WebView guideWebView = new WebView(a);
+        guideWebView.setBackgroundColor(Color.TRANSPARENT);
+        guideWebView.loadUrl("file:///android_asset/help/index.html");
 
-            "<b>STEP 2 — Enable YouTube Data API v3</b><br>" +
-            "Open the YouTube Data API v3 page and enable it for your project.<br>" +
-            "<a href='" + ENABLE + "'>" + ENABLE + "</a><br><br>" +
-
-            "<b>STEP 3 — Create and restrict your API key</b><br>" +
-            "Open Credentials, select CREATE CREDENTIALS, then choose API key. " +
-            "After Google creates your key, open its settings and restrict it " +
-            "to YouTube Data API v3, then press Save.<br>" +
-            "<a href='" + CREDENTIALS + "'>" + CREDENTIALS + "</a><br><br>" +
-
-            "<b>STEP 4 — Enter your API key in VIDYOUTUOKE</b><br>" +
-            "Copy your API key, return to VIDYOUTUOKE, paste it into API Key " +
-            "Settings, then tap VALIDATE &amp; SAVE. Test it by searching " +
-            "for a karaoke song.";
-
-        TextView guideText = new TextView(a);
-        guideText.setText(Html.fromHtml(guideHtml, Html.FROM_HTML_MODE_LEGACY));
-        guideText.setTextColor(Color.WHITE);
-        guideText.setTextSize(15);
-        guideText.setMovementMethod(LinkMovementMethod.getInstance());
-        int pad = (int)(18 * a.getResources()
+        int height = (int)(560 * a.getResources()
             .getDisplayMetrics().density);
-        guideText.setPadding(pad, pad, pad, pad);
+        guideWebView.setLayoutParams(
+            new android.view.ViewGroup.LayoutParams(-1, height));
 
-        ScrollView scroll = new ScrollView(a);
-        scroll.setBackgroundColor(Color.TRANSPARENT);
-        scroll.addView(guideText);
-
-        AlertDialog dialog = new AlertDialog.Builder(a)
-            .setTitle("YouTube API Key Setup")
-            .setView(scroll)
+        new AlertDialog.Builder(a)
+            .setTitle("YouTube Data API v3 Guide")
+            .setView(guideWebView)
             .setPositiveButton(onContinue == null ? "DONE" : "CONTINUE",
                 (d, w) -> {
                     if (onContinue != null && !a.isFinishing()) {

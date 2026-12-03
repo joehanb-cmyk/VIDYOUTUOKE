@@ -40,18 +40,21 @@ import java.io.InputStreamReader;
 public class PlayerActivity extends Activity {
 
     private LinearLayout root, drawerPanel, queueList, screen;
+    private LinearLayout suggestionsContainer, suggestionsList;
     private LinearLayout playerHeader, playbackControls;
     private View drawerHandle;
     private WebView webView;
-    private final Handler fullscreenQrHandler = new Handler(Looper.getMainLooper());
-    private Runnable hideFullscreenQr;
+    private FrameLayout playerContainer;
 
     private TextView nowPlaying, queueStatus, searchStatus;
     private Button playPauseButton, searchButton, refreshSearchButton;
     private EditText searchInput;
     private Button remoteButton;
     private WebRemoteServer webRemoteServer;
-    private TextView nextSongOverlay;
+    private DjSoundbox djSoundbox;
+    private LinearLayout nextSongOverlay, nextSongDetails;
+    private TextView nextSongTitle, nextSongSinger, nextSongRequester;
+    private ImageView fullscreenQrImage;
     private UiProfile uiProfile;
 
     private JSONArray queue;
@@ -67,6 +70,22 @@ public class PlayerActivity extends Activity {
     private boolean showingSearchResults = false;
     private boolean playWhenReady = false;
     private boolean karaokeFullscreen = false;
+
+    // Song introduction countdown and UI
+    private Handler introductionHandler = new Handler(Looper.getMainLooper());
+    private Runnable introductionRunnable;
+
+    // Introduction screen views
+    private FrameLayout introductionFrame;
+    private TextView songTitleText;
+    private TextView artistNameText;
+    private ImageView thumbnailImage;
+    private TextView requesterText;
+    private TextView countdownText;
+
+    // Reuse the QR image between song introductions.
+    private static volatile Bitmap cachedIntroQrBitmap;
+    private static volatile String cachedIntroQrUrl = "";
 
     private final int bg = Color.rgb(12,10,38);
     private final int panel = Color.argb(150,42,48,105);
@@ -138,6 +157,7 @@ public class PlayerActivity extends Activity {
             WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
         buildInterface();
+        djSoundbox = new DjSoundbox(this);
         playWhenReady = true;
         enterKaraokeFullscreen();
         startWebRemoteServer();
@@ -170,18 +190,178 @@ public class PlayerActivity extends Activity {
     }
 
     private void updateNextSongOverlay() {
-        if (nextSongOverlay == null) return;
-        JSONObject next = queue != null && queue.length() > 1
-            ? queue.optJSONObject(1) : null;
-        if (next == null) {
-            nextSongOverlay.setVisibility(View.GONE);
+        if (nextSongDetails == null) return;
+
+        JSONObject current = queue != null && queue.length() > 0
+            ? queue.optJSONObject(0) : null;
+
+        if (current == null) {
+            nextSongDetails.setVisibility(View.GONE);
             return;
         }
-        String title = next.optString("title", "Next song").trim();
-        String requester = next.optString("requestedBy", "Host").trim();
-        nextSongOverlay.setText("NEXT SONG  ·  " + title
-            + (requester.isEmpty() ? "" : "\nREQUESTED BY  ·  " + requester));
-        nextSongOverlay.setVisibility(View.VISIBLE);
+
+        String title = current.optString("title", "Karaoke").trim();
+        String singer = current.optString("channel", "").trim();
+        String requester = current.optString("requestedBy", "Host").trim();
+
+        nextSongTitle.setText(title.isEmpty() ? "Karaoke" : title);
+
+        nextSongSinger.setText(singer);
+        nextSongSinger.setVisibility(
+            singer.isEmpty() ? View.GONE : View.VISIBLE);
+
+        nextSongRequester.setText(
+            "REQUESTED BY: " +
+            (requester.isEmpty() ? "HOST" : requester));
+
+        nextSongDetails.setVisibility(View.VISIBLE);
+    }
+
+    private void buildNextSongOverlay(FrameLayout frame, boolean visible) {
+        nextSongOverlay = new LinearLayout(this);
+        nextSongOverlay.setOrientation(LinearLayout.HORIZONTAL);
+        nextSongOverlay.setGravity(Gravity.CENTER_VERTICAL);
+        nextSongOverlay.setPadding(dp(14), dp(10), dp(14), dp(10));
+        nextSongOverlay.setClickable(false);
+        nextSongOverlay.setFocusable(false);
+        nextSongOverlay.setElevation(dp(12));
+
+        GradientDrawable glassBackground = new GradientDrawable();
+        glassBackground.setShape(GradientDrawable.RECTANGLE);
+        glassBackground.setColor(Color.argb(165, 8, 10, 18));
+        glassBackground.setCornerRadius(dp(14));
+        glassBackground.setStroke(dp(1), Color.argb(100, 220, 220, 255));
+        nextSongOverlay.setBackground(glassBackground);
+
+        nextSongDetails = new LinearLayout(this);
+        nextSongDetails.setOrientation(LinearLayout.VERTICAL);
+        nextSongDetails.setGravity(Gravity.CENTER_VERTICAL);
+
+        TextView nextHeader = makeText(
+            "NOW PLAYING", 11, Color.rgb(205, 185, 255), true);
+        nextSongDetails.addView(nextHeader,
+            new LinearLayout.LayoutParams(-1, -2));
+
+        nextSongTitle = makeText(
+            "Waiting for song...", 15, Color.WHITE, true);
+        nextSongTitle.setMaxLines(2);
+        nextSongDetails.addView(nextSongTitle,
+            new LinearLayout.LayoutParams(-1, -2));
+
+        nextSongSinger = makeText(
+            "", 12, Color.rgb(220, 215, 240), false);
+        nextSongSinger.setMaxLines(1);
+        nextSongDetails.addView(nextSongSinger,
+            new LinearLayout.LayoutParams(-1, -2));
+
+        nextSongRequester = makeText(
+            "REQUESTED BY: HOST", 13, Color.rgb(57, 255, 20), true);
+        nextSongRequester.setMaxLines(1);
+        nextSongRequester.setShadowLayer(
+            dp(9), 0, 0, Color.rgb(0, 255, 45));
+        nextSongRequester.setLayerType(View.LAYER_TYPE_SOFTWARE, null);
+
+        LinearLayout.LayoutParams requesterParams =
+            new LinearLayout.LayoutParams(-1, -2);
+        requesterParams.topMargin = dp(3);
+        nextSongDetails.addView(nextSongRequester, requesterParams);
+
+        LinearLayout.LayoutParams detailsParams =
+            new LinearLayout.LayoutParams(0, -2, 1f);
+        detailsParams.rightMargin = dp(12);
+        nextSongOverlay.addView(nextSongDetails, detailsParams);
+
+        LinearLayout qrColumn = new LinearLayout(this);
+        qrColumn.setOrientation(LinearLayout.VERTICAL);
+        qrColumn.setGravity(Gravity.CENTER);
+
+        fullscreenQrImage = new ImageView(this);
+        fullscreenQrImage.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        fullscreenQrImage.setBackgroundColor(Color.WHITE);
+        fullscreenQrImage.setPadding(dp(3), dp(3), dp(3), dp(3));
+
+        qrColumn.addView(fullscreenQrImage,
+            new LinearLayout.LayoutParams(dp(76), dp(76)));
+
+        TextView qrCaption = makeText(
+            "SCAN TO JOIN", 8, Color.WHITE, true);
+        qrCaption.setGravity(Gravity.CENTER);
+
+        LinearLayout.LayoutParams captionParams =
+            new LinearLayout.LayoutParams(-1, -2);
+        captionParams.topMargin = dp(3);
+        qrColumn.addView(qrCaption, captionParams);
+
+        nextSongOverlay.addView(qrColumn,
+            new LinearLayout.LayoutParams(dp(88), -2));
+
+        FrameLayout.LayoutParams overlayParams =
+            new FrameLayout.LayoutParams(
+                -1, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        overlayParams.setMargins(dp(18), dp(18), dp(18), 0);
+
+        frame.addView(nextSongOverlay, overlayParams);
+        nextSongOverlay.setVisibility(visible ? View.VISIBLE : View.GONE);
+
+        updateNextSongOverlay();
+        loadFullscreenRemoteQr(fullscreenQrImage);
+    }
+
+    private void loadFullscreenRemoteQr(ImageView target) {
+        final String guestUrl = "http://"
+            + WebRemoteServer.getWifiIpAddress(this)
+            + ":" + WebRemoteServer.PORT + "/";
+
+        Bitmap cachedQr = guestUrl.equals(cachedIntroQrUrl)
+            ? cachedIntroQrBitmap : null;
+
+        if (cachedQr != null) {
+            target.setImageBitmap(cachedQr);
+            return;
+        }
+
+        new Thread(() -> {
+            HttpURLConnection connection = null;
+            Bitmap bitmap = null;
+
+            try {
+                String endpoint =
+                    "https://api.qrserver.com/v1/create-qr-code/"
+                    + "?size=480x480&margin=8&data="
+                    + URLEncoder.encode(guestUrl, "UTF-8");
+
+                connection = (HttpURLConnection)
+                    new URL(endpoint).openConnection();
+                connection.setConnectTimeout(8000);
+                connection.setReadTimeout(10000);
+
+                try (InputStream stream = connection.getInputStream()) {
+                    bitmap = BitmapFactory.decodeStream(stream);
+                }
+            } catch (Exception e) {
+                android.util.Log.w(
+                    "VIDYOUTUOKE", "Fullscreen QR load failed", e);
+            } finally {
+                if (connection != null) connection.disconnect();
+            }
+
+            final Bitmap result = bitmap;
+
+            if (result != null) {
+                cachedIntroQrUrl = guestUrl;
+                cachedIntroQrBitmap = result;
+            }
+
+            runOnUiThread(() -> {
+                if (fullscreenQrImage != target || target.getParent() == null) {
+                    return;
+                }
+
+                if (result != null) {
+                    target.setImageBitmap(result);
+                }
+            });
+        }, "VIDYOUTUOKE-FullscreenQR").start();
     }
 
     private void applyImmersiveSystemUi() {
@@ -198,6 +378,7 @@ public class PlayerActivity extends Activity {
     private void enterKaraokeFullscreen() {
         if (karaokeFullscreen) return;
         karaokeFullscreen = true;
+        if (nextSongOverlay != null) nextSongOverlay.setVisibility(View.VISIBLE);
         if (drawerPanel != null) drawerPanel.setVisibility(View.GONE);
         if (drawerHandle != null) drawerHandle.setVisibility(View.GONE);
         if (playerHeader != null) playerHeader.setVisibility(View.GONE);
@@ -213,6 +394,7 @@ public class PlayerActivity extends Activity {
     private void exitKaraokeFullscreen() {
         if (!karaokeFullscreen) return;
         karaokeFullscreen = false;
+        if (nextSongOverlay != null) nextSongOverlay.setVisibility(View.GONE);
         if (playerHeader != null) playerHeader.setVisibility(View.VISIBLE);
         if (nowPlaying != null) nowPlaying.setVisibility(View.VISIBLE);
         if (playbackControls != null) playbackControls.setVisibility(View.VISIBLE);
@@ -222,6 +404,441 @@ public class PlayerActivity extends Activity {
         }
         getWindow().getDecorView().setSystemUiVisibility(
             View.SYSTEM_UI_FLAG_VISIBLE);
+    }
+
+    /**
+     * Shows a professional videoke-style introduction screen for the given song.
+     * Displays song title, artist, thumbnail, requester name, and a 5-second countdown.
+     * Automatic playback begins when the countdown finishes.
+     * Only one introduction screen at a time; calling this again cancels any pending.
+     */
+    private void showSongIntroduction(JSONObject song) {
+        cancelSongIntroduction();
+
+        final FrameLayout frame = new FrameLayout(this);
+        frame.setBackgroundColor(Color.BLACK);
+        introductionFrame = frame;
+
+        try {
+            String videoId = song.optString("id", "");
+            String title = song.optString("title", "Unknown song");
+            String artist = song.optString("channel", "");
+            String requestedBy = song.optString("requestedBy", "").trim();
+
+            android.util.DisplayMetrics metrics =
+                getResources().getDisplayMetrics();
+            float density = metrics.density > 0
+                ? metrics.density : 1f;
+            int widthDp = Math.round(metrics.widthPixels / density);
+            int heightDp = Math.round(metrics.heightPixels / density);
+
+            int thumbWidthDp = Math.max(180,
+                Math.min(560, Math.min(
+                    Math.round(widthDp * 0.78f),
+                    Math.round(heightDp * 0.56f))));
+            int thumbHeightDp = Math.round(thumbWidthDp * 9f / 16f);
+
+            int qrSizeDp = Math.max(132,
+                Math.min(280, Math.min(
+                    Math.round(widthDp * 0.38f),
+                    Math.round(heightDp * 0.25f))));
+
+            int requesterSize = Math.max(22,
+                Math.min(32, Math.round(widthDp / 30f)));
+
+            LinearLayout content = new LinearLayout(this);
+            content.setOrientation(LinearLayout.VERTICAL);
+            content.setGravity(Gravity.CENTER);
+            content.setPadding(dp(20), dp(12), dp(20), dp(12));
+
+            FrameLayout.LayoutParams contentParams =
+                new FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    FrameLayout.LayoutParams.MATCH_PARENT,
+                    Gravity.CENTER);
+            frame.addView(content, contentParams);
+
+            songTitleText = new TextView(this);
+            songTitleText.setText(title);
+            songTitleText.setTextSize(30);
+            songTitleText.setTextColor(Color.WHITE);
+            songTitleText.setTypeface(null, Typeface.BOLD);
+            songTitleText.setGravity(Gravity.CENTER);
+            songTitleText.setMaxLines(2);
+            content.addView(songTitleText,
+                new LinearLayout.LayoutParams(-1, -2));
+
+            artistNameText = new TextView(this);
+            artistNameText.setText(
+                artist.isEmpty() ? "ARTIST" : artist);
+            artistNameText.setTextSize(18);
+            artistNameText.setTextColor(Color.rgb(225, 205, 255));
+            artistNameText.setGravity(Gravity.CENTER);
+            LinearLayout.LayoutParams artistParams =
+                new LinearLayout.LayoutParams(-1, -2);
+            artistParams.topMargin = dp(5);
+            content.addView(artistNameText, artistParams);
+
+            thumbnailImage = new ImageView(this);
+            thumbnailImage.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            thumbnailImage.setBackgroundColor(Color.DKGRAY);
+            LinearLayout.LayoutParams thumbParams =
+                new LinearLayout.LayoutParams(
+                    dp(thumbWidthDp), dp(thumbHeightDp));
+            thumbParams.topMargin = dp(12);
+            content.addView(thumbnailImage, thumbParams);
+
+            requesterText = new TextView(this);
+            requesterText.setText(requestedBy.isEmpty()
+                ? "LOCAL REQUEST"
+                : "SONG REQUESTED BY\n" + requestedBy);
+            requesterText.setTextSize(requesterSize);
+            requesterText.setTextColor(Color.rgb(57, 255, 20));
+            requesterText.setTypeface(null, Typeface.BOLD);
+            requesterText.setGravity(Gravity.CENTER);
+            requesterText.setShadowLayer(
+                dp(12), 0, 0, Color.rgb(0, 255, 45));
+            requesterText.setLayerType(
+                View.LAYER_TYPE_SOFTWARE, null);
+            requesterText.setPadding(0, dp(10), 0, 0);
+            content.addView(requesterText,
+                new LinearLayout.LayoutParams(-1, -2));
+
+            TextView qrLabel = new TextView(this);
+            qrLabel.setText("SCAN TO JOIN THE QUEUE");
+            qrLabel.setTextSize(11);
+            qrLabel.setTextColor(Color.WHITE);
+            qrLabel.setGravity(Gravity.CENTER);
+            LinearLayout.LayoutParams qrLabelParams =
+                new LinearLayout.LayoutParams(-1, -2);
+            qrLabelParams.topMargin = dp(8);
+            content.addView(qrLabel, qrLabelParams);
+
+            ImageView qrImage = new ImageView(this);
+            qrImage.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            qrImage.setBackgroundColor(Color.WHITE);
+            qrImage.setPadding(dp(4), dp(4), dp(4), dp(4));
+            LinearLayout.LayoutParams qrParams =
+                new LinearLayout.LayoutParams(
+                    dp(qrSizeDp), dp(qrSizeDp));
+            qrParams.topMargin = dp(4);
+            content.addView(qrImage, qrParams);
+
+            countdownText = new TextView(this);
+            countdownText.setText("10");
+            countdownText.setTextSize(54);
+            countdownText.setTextColor(Color.rgb(236, 226, 255));
+            countdownText.setTypeface(null, Typeface.BOLD);
+            countdownText.setGravity(Gravity.CENTER);
+            LinearLayout.LayoutParams countParams =
+                new LinearLayout.LayoutParams(-1, -2);
+            countParams.topMargin = dp(2);
+            content.addView(countdownText, countParams);
+
+            setContentView(frame);
+            applyImmersiveSystemUi();
+
+            // Load the YouTube thumbnail without blocking the UI.
+            if (videoId.matches("[A-Za-z0-9_-]{11}")) {
+                final ImageView target = thumbnailImage;
+                final String imageUrl =
+                    "https://i.ytimg.com/vi/" + videoId + "/mqdefault.jpg";
+
+                new Thread(() -> {
+                    HttpURLConnection connection = null;
+                    Bitmap bitmap = null;
+                    try {
+                        connection = (HttpURLConnection)
+                            new URL(imageUrl).openConnection();
+                        connection.setConnectTimeout(8000);
+                        connection.setReadTimeout(8000);
+                        try (InputStream stream = connection.getInputStream()) {
+                            bitmap = BitmapFactory.decodeStream(stream);
+                        }
+                    } catch (Exception e) {
+                        android.util.Log.w("VIDYOUTUOKE",
+                            "Intro thumbnail load failed", e);
+                    } finally {
+                        if (connection != null) connection.disconnect();
+                    }
+
+                    final Bitmap result = bitmap;
+                    if (result != null) {
+                        runOnUiThread(() -> {
+                            if (introductionFrame == frame
+                                && thumbnailImage == target) {
+                                target.setImageBitmap(result);
+                            }
+                        });
+                    }
+                }, "VIDYOUTUOKE-IntroThumbnail").start();
+            }
+
+            // Generate or reuse the Web Remote QR code.
+            final String guestUrl = "http://"
+                + WebRemoteServer.getWifiIpAddress(this)
+                + ":" + WebRemoteServer.PORT + "/";
+
+            Bitmap cachedQr = null;
+            if (guestUrl.equals(cachedIntroQrUrl)) {
+                cachedQr = cachedIntroQrBitmap;
+            }
+
+            if (cachedQr != null) {
+                qrImage.setImageBitmap(cachedQr);
+            } else {
+                new Thread(() -> {
+                    HttpURLConnection connection = null;
+                    Bitmap bitmap = null;
+                    try {
+                        String endpoint =
+                            "https://api.qrserver.com/v1/create-qr-code/"
+                            + "?size=480x480&margin=8&data="
+                            + URLEncoder.encode(guestUrl, "UTF-8");
+
+                        connection = (HttpURLConnection)
+                            new URL(endpoint).openConnection();
+                        connection.setConnectTimeout(8000);
+                        connection.setReadTimeout(10000);
+
+                        try (InputStream stream =
+                                connection.getInputStream()) {
+                            bitmap = BitmapFactory.decodeStream(stream);
+                        }
+                    } catch (Exception e) {
+                        android.util.Log.w("VIDYOUTUOKE",
+                            "Intro QR load failed", e);
+                    } finally {
+                        if (connection != null) connection.disconnect();
+                    }
+
+                    final Bitmap result = bitmap;
+
+                    if (result != null) {
+                        cachedIntroQrUrl = guestUrl;
+                        cachedIntroQrBitmap = result;
+                    }
+
+                    runOnUiThread(() -> {
+                        if (introductionFrame != frame) return;
+
+                        if (result != null) {
+                            qrImage.setImageBitmap(result);
+                        } else {
+                            qrLabel.setText(
+                                "QR UNAVAILABLE - OPEN REMOTE MENU");
+                        }
+                    });
+                }, "VIDYOUTUOKE-IntroQR").start();
+            }
+
+            // Exactly ten seconds from the moment the intro is displayed.
+            final int[] remaining = {10};
+            introductionRunnable = new Runnable() {
+                @Override
+                public void run() {
+                    if (introductionFrame != frame) return;
+
+                    remaining[0]--;
+                    if (remaining[0] <= 0) {
+                        proceedToPlay();
+                        return;
+                    }
+
+                    countdownText.setText(
+                        String.valueOf(remaining[0]));
+                    introductionHandler.postDelayed(this, 1000);
+                }
+            };
+            introductionHandler.postDelayed(introductionRunnable, 1000);
+
+        } catch (Exception e) {
+            android.util.Log.e("VIDYOUTUOKE",
+                "Song introduction failed", e);
+            proceedToPlay();
+        }
+    }
+
+    /**
+     * Proceeds to play the currently queued song, loading the YouTube player.
+     * Called automatically after the 5-second countdown finishes.
+     */
+    private void showIdleSuggestions() {
+        // Close YouTube's separate custom fullscreen view first.
+        if (fullscreenView != null && chromeClient != null) {
+            chromeClient.onHideCustomView();
+        }
+
+        if (karaokeFullscreen) exitKaraokeFullscreen();
+
+        if (playerContainer != null) {
+            playerContainer.setVisibility(View.GONE);
+        }
+        if (playbackControls != null) {
+            playbackControls.setVisibility(View.GONE);
+        }
+        if (suggestionsContainer != null) {
+            suggestionsContainer.setVisibility(View.VISIBLE);
+        }
+
+        if (nowPlaying != null) {
+            nowPlaying.setText("QUEUE EMPTY — CHOOSE A SONG");
+        }
+
+        if (suggestionsList == null) return;
+        suggestionsList.removeAllViews();
+
+        JSONArray suggestions =
+            SongCatalog.getRandomSuggestions(this, 15);
+
+        if (suggestions.length() == 0) {
+            TextView empty = makeText(
+                "No songs saved in your catalog yet.",
+                14, muted, false);
+            empty.setGravity(Gravity.CENTER);
+            empty.setPadding(dp(12), dp(24), dp(12), dp(24));
+            suggestionsList.addView(empty);
+
+            Button search = new Button(this);
+            search.setText("SEARCH YOUTUBE");
+            search.setAllCaps(false);
+            search.setTextColor(white);
+            search.setBackground(GlassTheme.neonButton(dp(10)));
+            search.setOnClickListener(v -> showDrawer());
+
+            suggestionsList.addView(search,
+                new LinearLayout.LayoutParams(-1, dp(48)));
+            return;
+        }
+
+        for (int i = 0; i < suggestions.length(); i++) {
+            JSONObject song = suggestions.optJSONObject(i);
+            if (song == null) continue;
+
+            LinearLayout row = new LinearLayout(this);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(7), dp(7), dp(7), dp(7));
+            row.setBackground(rounded(panel, 9));
+
+            LinearLayout.LayoutParams rowParams =
+                new LinearLayout.LayoutParams(-1, -2);
+            rowParams.bottomMargin = dp(7);
+
+            ImageView thumbnail = new ImageView(this);
+            thumbnail.setScaleType(ImageView.ScaleType.CENTER_CROP);
+            thumbnail.setBackground(rounded(bg, 6));
+
+            row.addView(thumbnail,
+                new LinearLayout.LayoutParams(dp(112), dp(68)));
+            loadThumbnail(thumbnail, song.optString("id"));
+
+            LinearLayout details = new LinearLayout(this);
+            details.setOrientation(LinearLayout.VERTICAL);
+            details.setPadding(dp(9), 0, dp(5), 0);
+
+            TextView title = makeText(
+                song.optString("title", "Unknown song"),
+                12, white, true);
+            title.setMaxLines(2);
+            details.addView(title);
+
+            TextView channel = makeText(
+                song.optString("channel", ""),
+                10, muted, false);
+            channel.setMaxLines(1);
+            details.addView(channel);
+
+            row.addView(details,
+                new LinearLayout.LayoutParams(0, -2, 1));
+
+            Button play = new Button(this);
+            play.setText("PLAY");
+            play.setAllCaps(false);
+            play.setTextSize(10);
+            play.setTextColor(white);
+            play.setBackground(GlassTheme.neonButton(dp(9)));
+            play.setOnClickListener(v -> playNow(song));
+
+            row.addView(play,
+                new LinearLayout.LayoutParams(dp(70), dp(42)));
+
+            suggestionsList.addView(row, rowParams);
+        }
+    }
+
+    private void hideIdleSuggestions() {
+        if (suggestionsContainer != null) {
+            suggestionsContainer.setVisibility(View.GONE);
+        }
+        if (playerContainer != null) {
+            playerContainer.setVisibility(View.VISIBLE);
+        }
+        if (playbackControls != null) {
+            playbackControls.setVisibility(View.VISIBLE);
+        }
+    }
+
+    private void proceedToPlay() {
+        cancelSongIntroduction();
+
+        if (queue == null || queue.length() == 0) {
+            changingTrack = false;
+            showIdleSuggestions();
+            return;
+        }
+
+        JSONObject current = queue.optJSONObject(0);
+        String id = current == null ? "" : current.optString("id", "");
+
+        if (!id.matches("[A-Za-z0-9_-]{11}")) {
+            changingTrack = false;
+            playNext();
+            return;
+        }
+
+        hideIdleSuggestions();
+
+        nowPlaying.setText(
+            "NOW PLAYING: " + current.optString("title", "Karaoke"));
+
+        if (playerReady) {
+            webView.evaluateJavascript(
+                "loadNext(" + JSONObject.quote(id) + ");",
+                null);
+        } else {
+            playWhenReady = true;
+            loadPlayer(id);
+        }
+
+        enterKaraokeFullscreen();
+        changingTrack = false;
+    }
+
+    /**
+     * Cancels any pending song introduction countdown and removes the introduction screen.
+     * Safe to call from any thread; uses runOnUiThread for view operations.
+     */
+    private void cancelSongIntroduction() {
+        if (introductionHandler != null && introductionRunnable != null) {
+            introductionHandler.removeCallbacks(introductionRunnable);
+        }
+        if (introductionFrame != null) {
+            try {
+                if (introductionFrame.getParent() != null) {
+                    // Restore to previous content view (the screen layout)
+                    setContentView(screen);
+                }
+            } catch (Exception e) {
+                android.util.Log.w("VIDYOUTUOKE", "Failed to restore content view", e);
+            }
+            introductionFrame = null;
+        }
+        // Clear references
+        songTitleText = null;
+        artistNameText = null;
+        thumbnailImage = null;
+        requesterText = null;
+        countdownText = null;
     }
 
     private void buildInterface() {
@@ -296,6 +913,47 @@ public class PlayerActivity extends Activity {
 
         root.addView(nowPlaying,titleParams);
 
+        // Idle song suggestions panel
+        suggestionsContainer = new LinearLayout(this);
+        suggestionsContainer.setOrientation(LinearLayout.VERTICAL);
+        suggestionsContainer.setPadding(dp(8), dp(8), dp(8), dp(8));
+        suggestionsContainer.setBackground(rounded(bg, 10));
+
+        LinearLayout suggestionsHeader = new LinearLayout(this);
+        suggestionsHeader.setGravity(Gravity.CENTER_VERTICAL);
+
+        TextView suggestionsTitle = makeText(
+            "🎵 SUGGESTED SONGS", 17, white, true);
+        suggestionsHeader.addView(suggestionsTitle,
+            new LinearLayout.LayoutParams(0, -2, 1));
+
+        Button refreshSuggestions = new Button(this);
+        refreshSuggestions.setText("REFRESH");
+        refreshSuggestions.setAllCaps(false);
+        refreshSuggestions.setTextSize(10);
+        refreshSuggestions.setTextColor(white);
+        refreshSuggestions.setBackground(
+            GlassTheme.glassButton(dp(9), dp(1)));
+        refreshSuggestions.setOnClickListener(
+            v -> showIdleSuggestions());
+
+        suggestionsHeader.addView(refreshSuggestions,
+            new LinearLayout.LayoutParams(dp(94), dp(40)));
+
+        suggestionsContainer.addView(suggestionsHeader);
+
+        ScrollView suggestionsScroll = new ScrollView(this);
+        suggestionsList = new LinearLayout(this);
+        suggestionsList.setOrientation(LinearLayout.VERTICAL);
+        suggestionsScroll.addView(suggestionsList);
+
+        suggestionsContainer.addView(suggestionsScroll,
+            new LinearLayout.LayoutParams(-1, 0, 1));
+
+        suggestionsContainer.setVisibility(View.GONE);
+        root.addView(suggestionsContainer,
+            new LinearLayout.LayoutParams(-1, 0, 1));
+
         // YouTube WebView
         webView = new WebView(this);
         webView.setBackgroundColor(Color.BLACK);
@@ -331,116 +989,7 @@ public class PlayerActivity extends Activity {
                 frame.addView(view,
                     new FrameLayout.LayoutParams(-1,-1));
 
-                nextSongOverlay = makeText("", 14, Color.WHITE, true);
-                nextSongOverlay.setGravity(Gravity.CENTER_VERTICAL | Gravity.LEFT);
-                nextSongOverlay.setMaxLines(2);
-                nextSongOverlay.setPadding(dp(18), dp(11), dp(18), dp(11));
-                nextSongOverlay.setBackground(GlassTheme.glassPanel(dp(14), dp(1)));
-                nextSongOverlay.setClickable(false);
-                nextSongOverlay.setFocusable(false);
-                nextSongOverlay.setElevation(dp(12));
-                nextSongOverlay.setMaxWidth(
-                    getResources().getDisplayMetrics().widthPixels - dp(36));
-                FrameLayout.LayoutParams overlayParams =
-                    new FrameLayout.LayoutParams(-2, -2,
-                        Gravity.TOP | Gravity.CENTER_HORIZONTAL);
-                overlayParams.setMargins(dp(18), dp(18), dp(18), 0);
-                frame.addView(nextSongOverlay, overlayParams);
-                updateNextSongOverlay();
-
-                // Keep the lyrics unobstructed: show only a small REMOTE
-                // launcher by default, and reveal the QR in a temporary popup.
-                String guestUrl = "http://"
-                    + WebRemoteServer.getWifiIpAddress(PlayerActivity.this)
-                    + ":" + WebRemoteServer.PORT + "/";
-
-                TextView remoteLogo = makeText("📱  REMOTE", 11, Color.WHITE, true);
-                remoteLogo.setGravity(Gravity.CENTER);
-                remoteLogo.setPadding(dp(13), 0, dp(13), 0);
-                remoteLogo.setBackground(GlassTheme.glassButton(dp(18), dp(1)));
-                remoteLogo.setElevation(dp(12));
-                remoteLogo.setClickable(true);
-                remoteLogo.setFocusable(true);
-                remoteLogo.setContentDescription("Show remote QR code");
-
-                FrameLayout.LayoutParams remoteLogoParams =
-                    new FrameLayout.LayoutParams(-2, dp(42),
-                        Gravity.TOP | Gravity.RIGHT);
-                remoteLogoParams.setMargins(0, dp(14), dp(14), 0);
-                frame.addView(remoteLogo, remoteLogoParams);
-
-                LinearLayout qrBadge = new LinearLayout(PlayerActivity.this);
-                qrBadge.setOrientation(LinearLayout.VERTICAL);
-                qrBadge.setGravity(Gravity.CENTER);
-                qrBadge.setPadding(dp(10), dp(9), dp(10), dp(10));
-                qrBadge.setBackground(GlassTheme.glassPanel(dp(14), dp(1)));
-                qrBadge.setElevation(dp(14));
-                qrBadge.setClickable(false);
-                qrBadge.setFocusable(false);
-                qrBadge.setVisibility(View.GONE);
-
-                TextView qrLabel = makeText(
-                    "SCAN TO JOIN", 10, Color.WHITE, true);
-                qrLabel.setGravity(Gravity.CENTER);
-                qrBadge.addView(qrLabel,
-                    new LinearLayout.LayoutParams(-1, dp(20)));
-
-                ImageView fullscreenQr = new ImageView(PlayerActivity.this);
-                fullscreenQr.setScaleType(ImageView.ScaleType.FIT_CENTER);
-                fullscreenQr.setBackgroundColor(Color.WHITE);
-                fullscreenQr.setPadding(dp(3), dp(3), dp(3), dp(3));
-                qrBadge.addView(fullscreenQr,
-                    new LinearLayout.LayoutParams(dp(150), dp(150)));
-
-                FrameLayout.LayoutParams qrBadgeParams =
-                    new FrameLayout.LayoutParams(-2, -2,
-                        Gravity.TOP | Gravity.RIGHT);
-                qrBadgeParams.setMargins(0, dp(64), dp(14), 0);
-                frame.addView(qrBadge, qrBadgeParams);
-
-                remoteLogo.setOnClickListener(v -> {
-                    qrBadge.setVisibility(View.VISIBLE);
-                    if (hideFullscreenQr != null) {
-                        fullscreenQrHandler.removeCallbacks(hideFullscreenQr);
-                    }
-                    hideFullscreenQr = () -> {
-                        qrBadge.setVisibility(View.GONE);
-                        hideFullscreenQr = null;
-                    };
-                    fullscreenQrHandler.postDelayed(hideFullscreenQr, 10000);
-                });
-
-                new Thread(() -> {
-                    HttpURLConnection connection = null;
-                    Bitmap bitmap = null;
-                    try {
-                        String qrEndpoint =
-                            "https://api.qrserver.com/v1/create-qr-code/?size=320x320&margin=8&data="
-                            + URLEncoder.encode(guestUrl, "UTF-8");
-                        connection = (HttpURLConnection)
-                            new URL(qrEndpoint).openConnection();
-                        connection.setConnectTimeout(10000);
-                        connection.setReadTimeout(15000);
-                        connection.setRequestMethod("GET");
-                        try (InputStream stream = connection.getInputStream()) {
-                            bitmap = BitmapFactory.decodeStream(stream);
-                        }
-                    } catch (Exception e) {
-                        android.util.Log.w("VIDYOUTUOKE",
-                            "Fullscreen guest QR load failed", e);
-                    } finally {
-                        if (connection != null) connection.disconnect();
-                    }
-                    final Bitmap qrBitmap = bitmap;
-                    runOnUiThread(() -> {
-                        if (qrBitmap != null && fullscreenView != null
-                            && qrBadge.getParent() == frame) {
-                            fullscreenQr.setImageBitmap(qrBitmap);
-                        } else if (qrBadge.getParent() == frame) {
-                            qrLabel.setText("REMOTE LINK IN MENU");
-                        }
-                    });
-                }, "VIDYOUTUOKE-FullscreenQR").start();
+                buildNextSongOverlay(frame, true);
 
                 frame.setBackgroundColor(Color.BLACK);
                 setContentView(frame);
@@ -460,11 +1009,14 @@ public class PlayerActivity extends Activity {
                 if (fullscreenView == null) return;
 
                 fullscreenView = null;
-                if (hideFullscreenQr != null) {
-                    fullscreenQrHandler.removeCallbacks(hideFullscreenQr);
-                    hideFullscreenQr = null;
-                }
+                fullscreenQrImage = null;
+                nextSongOverlay = null;
+                nextSongDetails = null;
+                nextSongTitle = null;
+                nextSongSinger = null;
+                nextSongRequester = null;
                 setContentView(screen);
+                buildNextSongOverlay(playerContainer, karaokeFullscreen);
 
                 if (karaokeFullscreen) {
                     applyImmersiveSystemUi();
@@ -482,8 +1034,15 @@ public class PlayerActivity extends Activity {
 
         webView.setWebChromeClient(chromeClient);
 
-        root.addView(webView,
-            new LinearLayout.LayoutParams(-1,0,1));
+        playerContainer = new FrameLayout(this);
+        playerContainer.setBackgroundColor(Color.BLACK);
+        playerContainer.addView(webView,
+            new FrameLayout.LayoutParams(-1, -1));
+
+        buildNextSongOverlay(playerContainer, false);
+
+        root.addView(playerContainer,
+            new LinearLayout.LayoutParams(-1, 0, 1));
 
         // Playback controls
         playbackControls = new LinearLayout(this);
@@ -795,7 +1354,7 @@ public class PlayerActivity extends Activity {
     // LOCAL WI-FI REMOTE SERVER
 
     private void startWebRemoteServer() {
-        webRemoteServer = new WebRemoteServer(new WebRemoteServer.Listener() {
+        webRemoteServer = WebRemoteServer.getOrCreate(new WebRemoteServer.Listener() {
             @Override
             public JSONObject getState() {
                 JSONObject state = new JSONObject();
@@ -868,6 +1427,12 @@ public class PlayerActivity extends Activity {
                     if ("NEXT".equals(action)) playNext();
                     else if ("PLAY_PAUSE".equals(action)) togglePlayback();
                 });
+            }
+
+            @Override
+            public boolean playSound(String guestName, String soundId, float volume) {
+                DjSoundbox box = djSoundbox;
+                return box != null && box.play(soundId, volume);
             }
         });
         webRemoteServer.start();
@@ -1226,9 +1791,22 @@ public class PlayerActivity extends Activity {
         if (changingTrack) return;
         changingTrack = true;
 
-        if (queue.length() > 0) queue.remove(0);
-        updateNextSongOverlay();
+        if (queue == null) queue = new JSONArray();
 
+        // Remove the song that just finished.
+        if (queue.length() > 0) queue.remove(0);
+
+        // Skip invalid queue entries safely.
+        while (queue.length() > 0) {
+            JSONObject candidate = queue.optJSONObject(0);
+            String candidateId = candidate == null
+                ? "" : candidate.optString("id", "");
+
+            if (candidateId.matches("[A-Za-z0-9_-]{11}")) break;
+            queue.remove(0);
+        }
+
+        updateNextSongOverlay();
         saveQueue();
 
         if (queue.length() == 0) {
@@ -1240,30 +1818,21 @@ public class PlayerActivity extends Activity {
             showingSearchResults = false;
             changingTrack = false;
             SongCatalog.clearSessionHistory(this);
-
+            showIdleSuggestions();
             return;
         }
 
         JSONObject next = queue.optJSONObject(0);
-        String id = next.optString("id");
-
         nowPlaying.setText(
-            "NOW PLAYING: " + next.optString("title"));
+            "UP NEXT: " + next.optString("title", "Karaoke"));
 
         if (!showingSearchResults) renderQueue();
 
-        enterKaraokeFullscreen();
-        if (playerReady) {
-            webView.evaluateJavascript(
-                "loadNext(" + JSONObject.quote(id) + ");",
-                null);
-        } else {
-            loadPlayer(id);
-        }
-
-        changingTrack = false;
-
+        // Start the next queued song immediately.
+        proceedToPlay();
     }
+
+
 
     private void clearUpcoming() {
         if (queue.length() <= 1) {
@@ -1353,6 +1922,7 @@ public class PlayerActivity extends Activity {
         }
 
         queue = updated;
+        hideIdleSuggestions();
         updateNextSongOverlay();
         SongCatalog.rememberSong(this, song);
         saveQueue();
@@ -1368,6 +1938,8 @@ public class PlayerActivity extends Activity {
             playWhenReady = true;
             loadPlayer(id);
         }
+
+        enterKaraokeFullscreen();
 
         if (!showingSearchResults) renderQueue();
 
@@ -1768,6 +2340,7 @@ public class PlayerActivity extends Activity {
 
     private boolean addSongToQueue(JSONObject song, String requestedBy) {
         JSONArray updated = loadSavedQueue();
+        boolean wasEmpty = updated.length() == 0;
 
         String id = song.optString("id");
 
@@ -1799,8 +2372,11 @@ public class PlayerActivity extends Activity {
         SongCatalog.markQueued(this, song);
         saveQueue();
 
-        // Keep search results visible while adding songs
-        if (!showingSearchResults) {
+        // Start immediately if a reservation arrives while idle.
+        if (wasEmpty) {
+            showingSearchResults = false;
+            proceedToPlay();
+        } else if (!showingSearchResults) {
             renderQueue();
         }
 
@@ -1836,10 +2412,6 @@ public class PlayerActivity extends Activity {
 
     @Override
     protected void onDestroy() {
-        if (hideFullscreenQr != null) {
-            fullscreenQrHandler.removeCallbacks(hideFullscreenQr);
-            hideFullscreenQr = null;
-        }
         // Configuration changes handled in the manifest do not recreate this
         // Activity. If another configuration does recreate it, do not treat
         // that lifecycle transition as the end of the karaoke session.
@@ -1848,8 +2420,13 @@ public class PlayerActivity extends Activity {
         }
 
         if (webRemoteServer != null) {
-            webRemoteServer.stop();
+            webRemoteServer.setListener(null);
             webRemoteServer = null;
+        }
+
+        if (djSoundbox != null) {
+            djSoundbox.release();
+            djSoundbox = null;
         }
 
         if (webView != null) {

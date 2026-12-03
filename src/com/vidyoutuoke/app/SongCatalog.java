@@ -7,6 +7,13 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 import java.util.Iterator;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.Set;
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.Locale;
 
 public final class SongCatalog {
 
@@ -19,6 +26,8 @@ public final class SongCatalog {
     private static final String SEARCH_HISTORY = "search_history";
     private static final String PLAY_HISTORY = "play_history";
     private static final String SESSION_HISTORY = "session_play_history";
+    private static final String DAILY_PLAY_HISTORY = "daily_play_history";
+    private static final String DAILY_PLAY_DATE = "daily_play_date";
 
     private static final long CACHE_TTL = 24L * 60L * 60L * 1000L;
 
@@ -578,6 +587,7 @@ public final class SongCatalog {
 
         updateEvent(context, clean, "played");
         markSessionPlayed(context, clean);
+        recordDailyPlayed(context, clean);
 
         synchronized (LOCK) {
             SharedPreferences p = prefs(context);
@@ -605,6 +615,114 @@ public final class SongCatalog {
             } catch (Exception ignored) {
             }
         }
+    }
+
+    private static String todayKey() {
+        return new SimpleDateFormat(
+            "yyyy-MM-dd", Locale.getDefault()
+        ).format(new Date());
+    }
+
+    private static void recordDailyPlayed(
+            Context context, JSONObject song) {
+
+        if (context == null || song == null) return;
+
+        String id = song.optString("id", "");
+        if (!id.matches("[A-Za-z0-9_-]{11}")) return;
+
+        synchronized (LOCK) {
+            SharedPreferences p = prefs(context);
+            String today = todayKey();
+            String savedDate = p.getString(DAILY_PLAY_DATE, "");
+
+            JSONArray history = savedDate.equals(today)
+                ? readArray(p, DAILY_PLAY_HISTORY)
+                : new JSONArray();
+
+            boolean alreadyRecorded = false;
+            for (int i = 0; i < history.length(); i++) {
+                if (id.equals(history.optString(i, ""))) {
+                    alreadyRecorded = true;
+                    break;
+                }
+            }
+
+            if (!alreadyRecorded) {
+                history.put(id);
+            }
+
+            p.edit()
+                .putString(DAILY_PLAY_DATE, today)
+                .putString(DAILY_PLAY_HISTORY, history.toString())
+                .apply();
+        }
+    }
+
+    public static JSONArray getRandomSuggestions(
+            Context context, int limit) {
+
+        JSONArray results = new JSONArray();
+        if (context == null || limit <= 0) return results;
+
+        synchronized (LOCK) {
+            SharedPreferences p = prefs(context);
+            String today = todayKey();
+
+            String savedDate = p.getString(DAILY_PLAY_DATE, "");
+            JSONArray daily = savedDate.equals(today)
+                ? readArray(p, DAILY_PLAY_HISTORY)
+                : new JSONArray();
+
+            Set<String> playedIds = new HashSet<>();
+
+            for (int i = 0; i < daily.length(); i++) {
+                String id = daily.optString(i, "");
+                if (!id.isEmpty()) playedIds.add(id);
+            }
+
+            if (!savedDate.equals(today)) {
+                p.edit()
+                    .putString(DAILY_PLAY_DATE, today)
+                    .putString(DAILY_PLAY_HISTORY, "[]")
+                    .apply();
+            }
+
+            JSONArray catalog = readArray(p, CATALOG);
+            ArrayList<JSONObject> candidates = new ArrayList<>();
+
+            for (int i = 0; i < catalog.length(); i++) {
+                JSONObject song = catalog.optJSONObject(i);
+                if (song == null) continue;
+
+                String id = song.optString("id", "");
+
+                if (!id.matches("[A-Za-z0-9_-]{11}")) continue;
+                if (playedIds.contains(id)) continue;
+
+                JSONObject clean = cleanSong(song);
+                if (clean != null) candidates.add(clean);
+            }
+
+            // If every catalog song was played today, still show
+            // catalog recommendations instead of an empty suggestions panel.
+            if (candidates.isEmpty()) {
+                for (int i = 0; i < catalog.length(); i++) {
+                    JSONObject song = catalog.optJSONObject(i);
+                    JSONObject clean = cleanSong(song);
+                    if (clean != null) candidates.add(clean);
+                }
+            }
+
+            Collections.shuffle(candidates);
+
+            for (int i = 0; i < candidates.size()
+                    && results.length() < limit; i++) {
+                results.put(candidates.get(i));
+            }
+        }
+
+        return results;
     }
 
     public static JSONArray toYouTubeItems(JSONArray songs) {
