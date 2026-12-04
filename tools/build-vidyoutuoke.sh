@@ -67,6 +67,36 @@ fi
 
 (cd "$BUILD/dex" && zip -q "$UNSIGNED" classes.dex)
 
+echo "[4.1/7] Packaging DJ sound assets..."
+SOUND_DIR="$ROOT/assets/dj-sounds"
+REQUIRED_SOUNDS=(
+    "applause.wav"
+    "chant.mp3"
+    "aw-yeah.wav"
+    "airhorn.wav"
+    "reaction.wav"
+    "dj-scratch.wav"
+)
+
+if [[ ! -d "$SOUND_DIR" ]]; then
+    echo "ERROR: DJ soundpack folder not found: $SOUND_DIR"
+    exit 1
+fi
+
+for sound in "${REQUIRED_SOUNDS[@]}"; do
+    if [[ ! -s "$SOUND_DIR/$sound" ]]; then
+        echo "ERROR: Missing DJ sound asset: $SOUND_DIR/$sound"
+        exit 1
+    fi
+done
+
+rm -rf "$BUILD/apk-assets"
+mkdir -p "$BUILD/apk-assets/dj-sounds"
+for sound in "${REQUIRED_SOUNDS[@]}"; do
+    cp "$SOUND_DIR/$sound" "$BUILD/apk-assets/dj-sounds/"
+done
+(cd "$BUILD/apk-assets" && zip -qr "$UNSIGNED" dj-sounds)
+
 echo "[5/7] Aligning APK..."
 zipalign -f 4 "$UNSIGNED" "$ALIGNED"
 zipalign -c 4 "$ALIGNED"
