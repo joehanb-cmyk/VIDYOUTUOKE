@@ -20,7 +20,8 @@ public final class DjSoundbox {
         {"chant", "chant.mp3"},
         {"aw-yeah", "aw-yeah.wav"},
         {"airhorn", "airhorn.wav"},
-        {"reaction", "reaction.wav"}
+        {"reaction", "reaction.wav"},
+        {"dj-scratch", "dj-scratch.wav"}
     };
 
     private final Context context;
