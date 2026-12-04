@@ -60,9 +60,9 @@ rm -f "$UNSIGNED" "$ALIGNED" "$FINAL"
 
 if [[ -d "$ROOT/res" ]]; then
     aapt2 compile --dir "$ROOT/res" -o "$BUILD/resources.zip"
-    aapt2 link -I "$ANDROID_JAR" --manifest "$ROOT/AndroidManifest.xml" --min-sdk-version 23 --target-sdk-version 28 --version-code 1 --version-name 1.0 -R "$BUILD/resources.zip" -o "$UNSIGNED"
+    aapt2 link -I "$ANDROID_JAR" --manifest "$ROOT/AndroidManifest.xml" -A "$ROOT/assets" --min-sdk-version 23 --target-sdk-version 28 --version-code 1 --version-name 1.0 -R "$BUILD/resources.zip" -o "$UNSIGNED"
 else
-    aapt2 link -I "$ANDROID_JAR" --manifest "$ROOT/AndroidManifest.xml" --min-sdk-version 23 --target-sdk-version 28 --version-code 1 --version-name 1.0 -o "$UNSIGNED"
+    aapt2 link -I "$ANDROID_JAR" --manifest "$ROOT/AndroidManifest.xml" -A "$ROOT/assets" --min-sdk-version 23 --target-sdk-version 28 --version-code 1 --version-name 1.0 -o "$UNSIGNED"
 fi
 
 (cd "$BUILD/dex" && zip -q "$UNSIGNED" classes.dex)
@@ -90,12 +90,7 @@ for sound in "${REQUIRED_SOUNDS[@]}"; do
     fi
 done
 
-rm -rf "$BUILD/apk-assets"
-mkdir -p "$BUILD/apk-assets/dj-sounds"
-for sound in "${REQUIRED_SOUNDS[@]}"; do
-    cp "$SOUND_DIR/$sound" "$BUILD/apk-assets/dj-sounds/"
-done
-(cd "$BUILD/apk-assets" && zip -qr "$UNSIGNED" dj-sounds)
+# All files under ROOT/assets are packaged by aapt2 via -A above.
 
 echo "[5/7] Aligning APK..."
 zipalign -f 4 "$UNSIGNED" "$ALIGNED"
