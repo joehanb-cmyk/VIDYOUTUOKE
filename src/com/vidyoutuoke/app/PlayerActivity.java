@@ -1534,10 +1534,12 @@ public class PlayerActivity extends Activity {
         void onError(String message);
     }
 
-    // Shared smart search engine for Web Remote guests.
-    // All YouTube API requests are made by the Host; the API key never leaves it.
+    // Shared Innertube karaoke search engine for Web Remote guests.
+    // No user-provided YouTube Data API key is required.
+
     private void searchSmartSongs(String query, SmartSearchCallback callback) {
         String cleanQuery = query == null ? "" : query.trim();
+
         if (cleanQuery.isEmpty()) {
             callback.onResults(new JSONArray());
             return;
@@ -1552,93 +1554,45 @@ public class PlayerActivity extends Activity {
             return;
         }
 
-        String apiKey = prefs().getString("youtube_api_key", "");
-        if (apiKey.isEmpty()) {
-            JSONArray local = SongCatalog.searchCatalog(this, cleanQuery, 15);
-            if (local.length() > 0) callback.onResults(local);
-            else callback.onError("YouTube API key is missing on Host. Add it in Host Settings.");
-            return;
-        }
-
         new Thread(() -> {
-            HttpURLConnection connection = null;
             try {
-                String smartQuery = cleanQuery
-                    + " karaoke OR instrumental OR minus one OR sing along";
-                String params = "part=snippet&type=video"
-                    + "&videoEmbeddable=true&maxResults=15"
-                    + "&order=relevance&q="
-                    + URLEncoder.encode(smartQuery, "UTF-8")
-                    + "&key=" + URLEncoder.encode(apiKey, "UTF-8");
-
-                URL url = new URL(
-                    "https://www.googleapis.com/youtube/v3/search?" + params);
-                connection = (HttpURLConnection) url.openConnection();
-                connection.setRequestMethod("GET");
-                connection.setConnectTimeout(15000);
-                connection.setReadTimeout(20000);
-                connection.setRequestProperty(
-                    "X-Android-Package", "com.vidyoutuoke.app");
-                connection.setRequestProperty(
-                    "X-Android-Cert",
-                    "D57B7E238A186B02B51654054CE18F10FE6806F2");
-
-                int code = connection.getResponseCode();
-                InputStream stream = code >= 200 && code < 300
-                    ? connection.getInputStream()
-                    : connection.getErrorStream();
-                BufferedReader reader = new BufferedReader(
-                    new InputStreamReader(stream, "UTF-8"));
-                StringBuilder response = new StringBuilder();
-                String line;
-                while ((line = reader.readLine()) != null) response.append(line);
-                reader.close();
-
-                if (code < 200 || code >= 300) {
-                    throw new Exception("YouTube HTTP " + code + ": " + response);
-                }
-
-                JSONObject data = new JSONObject(response.toString());
-                JSONArray items = data.optJSONArray("items");
+                JSONArray items = InnertubeKaraokeSearch.search(cleanQuery);
                 JSONArray matches = new JSONArray();
 
-                if (items != null) {
-                    for (int i = 0; i < items.length(); i++) {
-                        JSONObject item = items.optJSONObject(i);
-                        if (item == null) continue;
-                        JSONObject id = item.optJSONObject("id");
-                        JSONObject snippet = item.optJSONObject("snippet");
-                        if (id == null || snippet == null) continue;
+                for (int i = 0; i < items.length(); i++) {
+                    JSONObject item = items.optJSONObject(i);
+                    if (item == null) continue;
 
-                        String videoId = id.optString("videoId");
-                        String title = snippet.optString("title");
-                        String description = snippet.optString("description");
-                        String channel = snippet.optString("channelTitle");
+                    JSONObject id = item.optJSONObject("id");
+                    JSONObject snippet = item.optJSONObject("snippet");
+                    if (id == null || snippet == null) continue;
 
-                        if (!videoId.matches("[A-Za-z0-9_-]{11}")) continue;
-                        if (!hasKaraokeKeyword(title, description)) continue;
+                    String videoId = id.optString("videoId", "");
+                    if (!videoId.matches("[A-Za-z0-9_-]{11}")) continue;
 
-                        String thumbnailUrl = "";
-                        JSONObject thumbs = snippet.optJSONObject("thumbnails");
-                        if (thumbs != null) {
-                            JSONObject medium = thumbs.optJSONObject("medium");
-                            if (medium != null) thumbnailUrl = medium.optString("url");
+                    JSONObject thumbs = snippet.optJSONObject("thumbnails");
+                    String thumbnail = "";
+                    if (thumbs != null) {
+                        JSONObject medium = thumbs.optJSONObject("medium");
+                        if (medium != null) {
+                            thumbnail = medium.optString("url", "");
                         }
-
-                        JSONObject song = new JSONObject();
-                        song.put("id", videoId);
-                        song.put("title", title);
-                        song.put("channel", channel);
-                        song.put("description", description);
-                        song.put("thumbnail", thumbnailUrl);
-                        matches.put(song);
                     }
+
+                    JSONObject song = new JSONObject();
+                    song.put("id", videoId);
+                    song.put("title", snippet.optString("title", ""));
+                    song.put("channel", snippet.optString("channelTitle", ""));
+                    song.put("description", snippet.optString("description", ""));
+                    song.put("thumbnail", thumbnail);
+                    matches.put(song);
                 }
 
                 matches = SongCatalog.mergeCatalogSongs(
                     this, cleanQuery, matches, 15);
                 SongCatalog.cacheResults(this, cleanQuery, matches);
                 callback.onResults(matches);
+
             } catch (Exception e) {
                 String detail = e.getMessage();
                 if (detail == null || detail.trim().isEmpty()) {
@@ -1646,8 +1600,6 @@ public class PlayerActivity extends Activity {
                 }
                 callback.onError("Search failed (" +
                     e.getClass().getSimpleName() + "): " + detail);
-            } finally {
-                if (connection != null) connection.disconnect();
             }
         }, "VIDYOUTUOKE-SmartSearch").start();
     }
@@ -2024,6 +1976,7 @@ public class PlayerActivity extends Activity {
             .apply();
     }
 
+
     // YOUTUBE SEARCH
     private void searchVideos(String query) {
         searchVideos(query, false);
@@ -2047,15 +2000,11 @@ public class PlayerActivity extends Activity {
         SongCatalog.rememberSearch(this, cleanQuery);
 
         if (!forceRefresh) {
-            JSONArray cached =
-                SongCatalog.getCachedResults(this, cleanQuery);
+            JSONArray cached = SongCatalog.getCachedResults(this, cleanQuery);
 
             if (cached != null) {
                 displaySearchResults(
-                    SongCatalog.toYouTubeItems(cached),
-                    cleanQuery,
-                    false
-                );
+                    SongCatalog.toYouTubeItems(cached), cleanQuery, false);
 
                 searchButton.setEnabled(true);
                 searchButton.setText("SEARCH");
@@ -2066,95 +2015,25 @@ public class PlayerActivity extends Activity {
             }
         }
 
-        String apiKey = prefs().getString("youtube_api_key","");
-
-        if (apiKey.isEmpty()) {
-            searchStatus.setText("YouTube API key is missing.");
-            searchButton.setEnabled(true);
-            searchButton.setText("SEARCH");
-            if (refreshSearchButton != null) {
-                refreshSearchButton.setEnabled(true);
-            }
-            return;
-        }
-
         searchStatus.setText(
             forceRefresh
                 ? "Refreshing from YouTube..."
-                : "Searching YouTube..."
+                : "Searching karaoke videos..."
         );
 
         new Thread(() -> {
-            HttpURLConnection connection = null;
-
             try {
-                String smartQuery =
-                    cleanQuery +
-                    " karaoke OR instrumental OR minus one OR sing along";
-
-                String params =
-                    "part=snippet&type=video" +
-                    "&videoEmbeddable=true&maxResults=15" +
-                    "&order=relevance&q=" +
-                    URLEncoder.encode(smartQuery,"UTF-8") +
-                    "&key=" +
-                    URLEncoder.encode(apiKey,"UTF-8");
-
-                URL url = new URL(
-                    "https://www.googleapis.com/youtube/v3/search?"
-                    + params);
-
-                connection =
-                    (HttpURLConnection)url.openConnection();
-
-                connection.setRequestMethod("GET");
-                connection.setConnectTimeout(15000);
-                connection.setReadTimeout(20000);
-
-                connection.setRequestProperty(
-                    "X-Android-Package","com.vidyoutuoke.app");
-
-                connection.setRequestProperty(
-                    "X-Android-Cert",
-                    "D57B7E238A186B02B51654054CE18F10FE6806F2");
-
-                int code = connection.getResponseCode();
-
-                InputStream stream = code >= 200 && code < 300
-                    ? connection.getInputStream()
-                    : connection.getErrorStream();
-
-                BufferedReader reader = new BufferedReader(
-                    new InputStreamReader(stream,"UTF-8"));
-
-                StringBuilder response = new StringBuilder();
-                String line;
-
-                while ((line=reader.readLine()) != null) {
-                    response.append(line);
-                }
-                reader.close();
-
-                if (code < 200 || code >= 300) {
-                    throw new Exception(
-                        "HTTP " + code + ": " + response);
-                }
-
-                JSONObject data =
-                    new JSONObject(response.toString());
-
-                JSONArray items = data.optJSONArray("items");
-
+                JSONArray items = InnertubeKaraokeSearch.search(cleanQuery);
                 runOnUiThread(() ->
                     displaySearchResults(items, cleanQuery, true));
 
             } catch (Exception e) {
                 runOnUiThread(() ->
                     searchStatus.setText(
-                        "Search failed: " + e.getMessage()));
+                        "Search failed: " +
+                        (e.getMessage() == null ? "Unknown error" : e.getMessage())
+                    ));
             } finally {
-                if (connection != null) connection.disconnect();
-
                 runOnUiThread(() -> {
                     searchButton.setEnabled(true);
                     searchButton.setText("SEARCH");
@@ -2163,7 +2042,7 @@ public class PlayerActivity extends Activity {
                     }
                 });
             }
-        }).start();
+        }, "VIDYOUTUOKE-PlayerSearch").start();
     }
 
     private boolean hasKaraokeKeyword(

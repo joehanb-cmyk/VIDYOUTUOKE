@@ -16,12 +16,12 @@ public final class DjSoundbox {
     private static final long MAX_FILE_SIZE = 2L * 1024L * 1024L;
 
     private static final String[][] SOUNDS = {
-        {"applause", "applause.wav"},
-        {"chant", "chant.mp3"},
-        {"aw-yeah", "aw-yeah.wav"},
-        {"airhorn", "airhorn.wav"},
-        {"reaction", "reaction.wav"},
-        {"dj-scratch", "dj-scratch.wav"}
+        {"applause", "applaus.mp3"},
+        {"chant", "Wow.mp3"},
+        {"aw-yeah", "yeah-boi.mp3"},
+        {"airhorn", "dj-airhorn.mp3"},
+        {"reaction", "reactions.mp3"},
+        {"dj-scratch", "aww.mp3"}
     };
 
     private final Context context;

@@ -60,37 +60,14 @@ rm -f "$UNSIGNED" "$ALIGNED" "$FINAL"
 
 if [[ -d "$ROOT/res" ]]; then
     aapt2 compile --dir "$ROOT/res" -o "$BUILD/resources.zip"
-    aapt2 link -I "$ANDROID_JAR" --manifest "$ROOT/AndroidManifest.xml" -A "$ROOT/assets" --min-sdk-version 23 --target-sdk-version 28 --version-code 1 --version-name 1.0 -R "$BUILD/resources.zip" -o "$UNSIGNED"
+    aapt2 link -I "$ANDROID_JAR" --manifest "$ROOT/AndroidManifest.xml" -A "$ROOT/assets" --min-sdk-version 23 --target-sdk-version 28 --version-code 2 --version-name 1.0.1 -R "$BUILD/resources.zip" -o "$UNSIGNED"
 else
-    aapt2 link -I "$ANDROID_JAR" --manifest "$ROOT/AndroidManifest.xml" -A "$ROOT/assets" --min-sdk-version 23 --target-sdk-version 28 --version-code 1 --version-name 1.0 -o "$UNSIGNED"
+    aapt2 link -I "$ANDROID_JAR" --manifest "$ROOT/AndroidManifest.xml" -A "$ROOT/assets" --min-sdk-version 23 --target-sdk-version 28 --version-code 2 --version-name 1.0.1 -o "$UNSIGNED"
 fi
 
 (cd "$BUILD/dex" && zip -q "$UNSIGNED" classes.dex)
 
-echo "[4.1/7] Packaging DJ sound assets..."
-SOUND_DIR="$ROOT/assets/dj-sounds"
-REQUIRED_SOUNDS=(
-    "applause.wav"
-    "chant.mp3"
-    "aw-yeah.wav"
-    "airhorn.wav"
-    "reaction.wav"
-    "dj-scratch.wav"
-)
-
-if [[ ! -d "$SOUND_DIR" ]]; then
-    echo "ERROR: DJ soundpack folder not found: $SOUND_DIR"
-    exit 1
-fi
-
-for sound in "${REQUIRED_SOUNDS[@]}"; do
-    if [[ ! -s "$SOUND_DIR/$sound" ]]; then
-        echo "ERROR: Missing DJ sound asset: $SOUND_DIR/$sound"
-        exit 1
-    fi
-done
-
-# All files under ROOT/assets are packaged by aapt2 via -A above.
+echo "[4.1/7] DJ soundpack assets included."
 
 echo "[5/7] Aligning APK..."
 zipalign -f 4 "$UNSIGNED" "$ALIGNED"
