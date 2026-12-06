@@ -43,6 +43,7 @@ public class PlayerActivity extends Activity {
     private LinearLayout suggestionsContainer, suggestionsList;
     private LinearLayout playerHeader, playbackControls;
     private View drawerHandle;
+    private View focusBeforeDrawer;
     private WebView webView;
     private FrameLayout playerContainer;
 
@@ -87,11 +88,15 @@ public class PlayerActivity extends Activity {
     private static volatile Bitmap cachedIntroQrBitmap;
     private static volatile String cachedIntroQrUrl = "";
 
-    private final int bg = Color.rgb(12,10,38);
-    private final int panel = Color.argb(150,42,48,105);
+    private int bg;
+    private int panel;
     private final int white = Color.WHITE;
-    private final int accent = Color.rgb(183,74,255);
-    private final int muted = Color.rgb(190,190,220);
+    private int accent;
+    private int muted;
+
+    private boolean isTvTheme() {
+        return uiProfile != null && uiProfile.isTelevision();
+    }
 
     private int dp(int value) {
         return uiProfile != null
@@ -114,9 +119,9 @@ public class PlayerActivity extends Activity {
 
     private GradientDrawable rounded(int color,int radius) {
         GradientDrawable d = new GradientDrawable();
-        if (color == accent) return GlassTheme.neonButton(dp(radius));
-        if (color == bg) return GlassTheme.glassButton(dp(radius), dp(1));
-        return GlassTheme.glassPanel(dp(radius), dp(1));
+        if (color == accent) return GlassTheme.neonButton(dp(radius), isTvTheme());
+        if (color == bg) return GlassTheme.glassButton(dp(radius), dp(1), isTvTheme());
+        return GlassTheme.glassPanel(dp(radius), dp(1), isTvTheme());
     }
 
     private SharedPreferences prefs() {
@@ -129,6 +134,14 @@ public class PlayerActivity extends Activity {
         super.onCreate(savedInstanceState);
 
         uiProfile = UiProfile.from(this);
+        boolean tvTheme = uiProfile != null && uiProfile.isTelevision();
+        bg = tvTheme ? Color.rgb(8, 7, 9) : Color.rgb(12, 10, 38);
+        panel = tvTheme ? Color.argb(220, 29, 23, 27)
+                        : Color.argb(150, 42, 48, 105);
+        accent = tvTheme ? Color.rgb(235, 35, 55)
+                         : Color.rgb(183, 74, 255);
+        muted = tvTheme ? Color.rgb(190, 165, 170)
+                        : Color.rgb(190, 190, 220);
 
         // SharedPreferences is the live queue source of truth. The Intent extra
         // is only a fallback for older launch paths; it may be stale after the
@@ -238,7 +251,8 @@ public class PlayerActivity extends Activity {
         nextSongDetails.setGravity(Gravity.CENTER_VERTICAL);
 
         TextView nextHeader = makeText(
-            "NOW PLAYING", 11, Color.rgb(205, 185, 255), true);
+            "NOW PLAYING", 11,
+            (isTvTheme() ? Color.rgb(255, 105, 115) : Color.rgb(205, 185, 255)), true);
         nextSongDetails.addView(nextHeader,
             new LinearLayout.LayoutParams(-1, -2));
 
@@ -400,7 +414,7 @@ public class PlayerActivity extends Activity {
         if (playbackControls != null) playbackControls.setVisibility(View.VISIBLE);
         if (root != null) {
             root.setPadding(dp(12),dp(10),dp(12),dp(8));
-            root.setBackground(GlassTheme.background());
+            root.setBackground(GlassTheme.background(isTvTheme()));
         }
         getWindow().getDecorView().setSystemUiVisibility(
             View.SYSTEM_UI_FLAG_VISIBLE);
@@ -472,7 +486,7 @@ public class PlayerActivity extends Activity {
             artistNameText.setText(
                 artist.isEmpty() ? "ARTIST" : artist);
             artistNameText.setTextSize(18);
-            artistNameText.setTextColor(Color.rgb(225, 205, 255));
+            artistNameText.setTextColor((isTvTheme() ? Color.rgb(255, 105, 115) : Color.rgb(225, 205, 255)));
             artistNameText.setGravity(Gravity.CENTER);
             LinearLayout.LayoutParams artistParams =
                 new LinearLayout.LayoutParams(-1, -2);
@@ -527,7 +541,8 @@ public class PlayerActivity extends Activity {
             countdownText = new TextView(this);
             countdownText.setText("10");
             countdownText.setTextSize(54);
-            countdownText.setTextColor(Color.rgb(236, 226, 255));
+            countdownText.setTextColor(isTvTheme()
+                ? Color.rgb(255, 55, 75) : Color.rgb(236, 226, 255));
             countdownText.setTypeface(null, Typeface.BOLD);
             countdownText.setGravity(Gravity.CENTER);
             LinearLayout.LayoutParams countParams =
@@ -703,11 +718,15 @@ public class PlayerActivity extends Activity {
             search.setText("SEARCH YOUTUBE");
             search.setAllCaps(false);
             search.setTextColor(white);
-            search.setBackground(GlassTheme.neonButton(dp(10)));
+            search.setBackground(GlassTheme.neonButton(dp(10), isTvTheme()));
             search.setOnClickListener(v -> showDrawer());
 
             suggestionsList.addView(search,
                 new LinearLayout.LayoutParams(-1, dp(48)));
+
+            if (uiProfile != null && uiProfile.isTelevision()) {
+                GlassTheme.applyFocus(search, isTvTheme());
+            }
             return;
         }
 
@@ -756,13 +775,17 @@ public class PlayerActivity extends Activity {
             play.setAllCaps(false);
             play.setTextSize(10);
             play.setTextColor(white);
-            play.setBackground(GlassTheme.neonButton(dp(9)));
+            play.setBackground(GlassTheme.neonButton(dp(9), isTvTheme()));
             play.setOnClickListener(v -> playNow(song));
 
             row.addView(play,
                 new LinearLayout.LayoutParams(dp(70), dp(42)));
 
             suggestionsList.addView(row, rowParams);
+
+            if (uiProfile != null && uiProfile.isTelevision()) {
+                GlassTheme.applyFocusToTree(row, false, isTvTheme());
+            }
         }
     }
 
@@ -845,13 +868,13 @@ public class PlayerActivity extends Activity {
 
         screen = new LinearLayout(this);
         screen.setOrientation(LinearLayout.HORIZONTAL);
-        screen.setBackground(GlassTheme.background());
+        screen.setBackground(GlassTheme.background(isTvTheme()));
 
         // MAIN PLAYER
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setPadding(dp(12),dp(10),dp(12),dp(8));
-        root.setBackground(GlassTheme.background());
+        root.setBackground(GlassTheme.background(isTvTheme()));
 
         // Header
         playerHeader = new LinearLayout(this);
@@ -862,7 +885,7 @@ public class PlayerActivity extends Activity {
         back.setText("BACK");
         back.setAllCaps(false);
         back.setTextSize(10);
-        back.setBackground(GlassTheme.glassButton(dp(10), dp(1)));
+        back.setBackground(GlassTheme.glassButton(dp(10), dp(1), isTvTheme()));
         back.setTextColor(white);
         back.setOnClickListener(v -> finish());
 
@@ -870,7 +893,7 @@ public class PlayerActivity extends Activity {
             new LinearLayout.LayoutParams(dp(68),dp(40)));
 
         TextView logo = makeText(
-            "🎤 VIDYOUTUOKE",19,Color.rgb(225,205,255),true);
+            "🎤 VIDYOUTUOKE",19,(isTvTheme() ? Color.rgb(255, 105, 115) : Color.rgb(225,205,255)),true);
         logo.setGravity(Gravity.CENTER);
 
         header.addView(logo,
@@ -881,7 +904,7 @@ public class PlayerActivity extends Activity {
         openDrawer.setTextSize(24);
         openDrawer.setTextColor(white);
         openDrawer.setAllCaps(false);
-        openDrawer.setBackground(GlassTheme.neonButton(dp(12)));
+        openDrawer.setBackground(GlassTheme.neonButton(dp(12), isTvTheme()));
         openDrawer.setOnClickListener(v -> showDrawer());
 
         header.addView(openDrawer,
@@ -891,7 +914,7 @@ public class PlayerActivity extends Activity {
         remoteButton.setText("REMOTE");
         remoteButton.setAllCaps(false);
         remoteButton.setTextSize(9);
-        remoteButton.setBackground(GlassTheme.glassButton(dp(10), dp(1)));
+        remoteButton.setBackground(GlassTheme.glassButton(dp(10), dp(1), isTvTheme()));
         remoteButton.setTextColor(white);
         remoteButton.setOnClickListener(v -> showRemoteDialog());
 
@@ -933,7 +956,7 @@ public class PlayerActivity extends Activity {
         refreshSuggestions.setTextSize(10);
         refreshSuggestions.setTextColor(white);
         refreshSuggestions.setBackground(
-            GlassTheme.glassButton(dp(9), dp(1)));
+            GlassTheme.glassButton(dp(9), dp(1), isTvTheme()));
         refreshSuggestions.setOnClickListener(
             v -> showIdleSuggestions());
 
@@ -1044,50 +1067,48 @@ public class PlayerActivity extends Activity {
         root.addView(playerContainer,
             new LinearLayout.LayoutParams(-1, 0, 1));
 
-        // Playback controls
+        // Playback controls - fixed at bottom of drawer
         playbackControls = new LinearLayout(this);
         LinearLayout controls = playbackControls;
         controls.setGravity(Gravity.CENTER);
         controls.setPadding(0,dp(4),0,dp(4));
 
         Button previous = new Button(this);
-        previous.setText("PREVIOUS");
+        previous.setText("PREV");
         previous.setAllCaps(false);
-        previous.setTextSize(10);
+        previous.setTextSize(9);
         previous.setTextColor(white);
-        previous.setBackground(GlassTheme.glassButton(dp(10), dp(1)));
+        previous.setBackground(GlassTheme.glassButton(dp(10), dp(1), isTvTheme()));
         previous.setOnClickListener(v -> playPrevious());
 
         playPauseButton = new Button(this);
         playPauseButton.setText("PLAY");
         playPauseButton.setTextColor(white);
         playPauseButton.setAllCaps(false);
-        playPauseButton.setTextSize(14);
-        playPauseButton.setBackground(GlassTheme.neonButton(dp(12)));
+        playPauseButton.setTextSize(12);
+        playPauseButton.setBackground(GlassTheme.neonButton(dp(12), isTvTheme()));
         playPauseButton.setOnClickListener(v -> togglePlayback());
 
         Button next = new Button(this);
-        next.setText("PLAY NEXT");
+        next.setText("NEXT");
         next.setAllCaps(false);
-        next.setTextSize(10);
+        next.setTextSize(9);
         next.setTextColor(white);
-        next.setBackground(GlassTheme.glassButton(dp(10), dp(1)));
+        next.setBackground(GlassTheme.glassButton(dp(10), dp(1), isTvTheme()));
         next.setOnClickListener(v -> playNext());
 
         controls.addView(previous,
-            new LinearLayout.LayoutParams(0,dp(46),1));
+            new LinearLayout.LayoutParams(0,dp(42),1));
 
         LinearLayout.LayoutParams playParams =
-            new LinearLayout.LayoutParams(0,dp(46),1.2f);
+            new LinearLayout.LayoutParams(0,dp(42),1.2f);
         playParams.leftMargin = dp(5);
         playParams.rightMargin = dp(5);
 
         controls.addView(playPauseButton,playParams);
 
         controls.addView(next,
-            new LinearLayout.LayoutParams(0,dp(46),1));
-
-        root.addView(controls);
+            new LinearLayout.LayoutParams(0,dp(42),1));
 
         // Main screen
         screen.addView(root,new LinearLayout.LayoutParams(
@@ -1134,7 +1155,7 @@ public class PlayerActivity extends Activity {
         drawerPanel.setOrientation(LinearLayout.VERTICAL);
         drawerPanel.setPadding(
             dp(12),dp(12),dp(12),dp(12));
-        drawerPanel.setBackground(GlassTheme.glassPanel(dp(16), dp(1)));
+        drawerPanel.setBackground(GlassTheme.glassPanel(dp(16), dp(1), isTvTheme()));
         drawerPanel.setElevation(dp(18));
         drawerPanel.setVisibility(View.GONE);
 
@@ -1152,7 +1173,7 @@ public class PlayerActivity extends Activity {
         close.setText("X");
         close.setTextColor(white);
         close.setAllCaps(false);
-        close.setBackground(GlassTheme.glassButton(dp(9), dp(1)));
+        close.setBackground(GlassTheme.glassButton(dp(9), dp(1), isTvTheme()));
         close.setOnClickListener(v -> hideDrawer());
 
         drawerHeader.addView(close,
@@ -1173,7 +1194,7 @@ public class PlayerActivity extends Activity {
             EditorInfo.IME_ACTION_SEARCH);
         searchInput.setPadding(
             dp(12),0,dp(12),0);
-        searchInput.setBackground(GlassTheme.glassPanel(dp(10), dp(1)));
+        searchInput.setBackground(GlassTheme.glassPanel(dp(10), dp(1), isTvTheme()));
 
         LinearLayout.LayoutParams inputParams =
             new LinearLayout.LayoutParams(-1,dp(48));
@@ -1210,7 +1231,7 @@ public class PlayerActivity extends Activity {
         searchButton.setText("SEARCH");
         searchButton.setAllCaps(false);
         searchButton.setTextSize(11);
-        searchButton.setBackground(GlassTheme.neonButton(dp(10)));
+        searchButton.setBackground(GlassTheme.neonButton(dp(10), isTvTheme()));
         searchButton.setTextColor(white);
         searchButton.setOnClickListener(v -> {
             String q = searchInput.getText()
@@ -1230,7 +1251,7 @@ public class PlayerActivity extends Activity {
         refreshSearchButton.setAllCaps(false);
         refreshSearchButton.setTextSize(10);
         refreshSearchButton.setTextColor(muted);
-        refreshSearchButton.setBackground(GlassTheme.glassButton(dp(9), dp(1)));
+        refreshSearchButton.setBackground(GlassTheme.glassButton(dp(9), dp(1), isTvTheme()));
 
         drawerPanel.addView(refreshSearchButton,
             new LinearLayout.LayoutParams(-1,dp(38)));
@@ -1257,7 +1278,7 @@ public class PlayerActivity extends Activity {
         backToQueue.setText("BACK TO QUEUE");
         backToQueue.setAllCaps(false);
         backToQueue.setTextSize(9);
-        backToQueue.setBackground(GlassTheme.glassButton(dp(9), dp(1)));
+        backToQueue.setBackground(GlassTheme.glassButton(dp(9), dp(1), isTvTheme()));
         backToQueue.setTextColor(white);
         backToQueue.setOnClickListener(v -> {
             showingSearchResults = false;
@@ -1284,6 +1305,10 @@ public class PlayerActivity extends Activity {
         drawerPanel.addView(scroll,
             new LinearLayout.LayoutParams(-1,0,1));
 
+        // Sticky playback controls below the scrollable queue/search list
+        drawerPanel.addView(controls,
+            new LinearLayout.LayoutParams(-1,dp(48)));
+
         LinearLayout.LayoutParams handleParams =
             new LinearLayout.LayoutParams(dp(16),-1);
 
@@ -1295,11 +1320,18 @@ public class PlayerActivity extends Activity {
         screen.addView(drawerPanel,drawerParams);
         setContentView(screen);
         if (uiProfile != null && uiProfile.isTelevision()) {
-            GlassTheme.applyFocusToTree(screen, true);
+            GlassTheme.applyFocusToTree(screen, true, isTvTheme());
         }
     }
 
     private void showDrawer() {
+        if (uiProfile != null && uiProfile.isTelevision()) {
+            View focused = getCurrentFocus();
+            if (focused != null && focused != searchInput) {
+                focusBeforeDrawer = focused;
+            }
+        }
+
         drawerPanel.setVisibility(View.VISIBLE);
         drawerHandle.setVisibility(View.VISIBLE);
 
@@ -1314,6 +1346,17 @@ public class PlayerActivity extends Activity {
 
         if (!showingSearchResults) {
             renderQueue();
+        }
+
+        // Put TV remote focus inside the newly opened drawer.
+        if (uiProfile != null && uiProfile.isTelevision()
+                && searchInput != null) {
+            searchInput.post(() -> {
+                if (drawerPanel != null &&
+                    drawerPanel.getVisibility() == View.VISIBLE) {
+                    searchInput.requestFocus();
+                }
+            });
         }
     }
 
@@ -1338,6 +1381,19 @@ public class PlayerActivity extends Activity {
 
         screen.requestLayout();
         hideKeyboard();
+
+        // Restore the exact control that had focus before opening the drawer.
+        if (uiProfile != null && uiProfile.isTelevision()) {
+            View target = focusBeforeDrawer;
+            focusBeforeDrawer = null;
+
+            if (target != null && target.isShown() &&
+                    target.isFocusable()) {
+                target.requestFocus();
+            } else if (webView != null && webView.isShown()) {
+                webView.requestFocus();
+            }
+        }
     }
 
     private void hideKeyboard() {
@@ -1453,7 +1509,7 @@ public class PlayerActivity extends Activity {
 
         ImageView qrImage = new ImageView(this);
         qrImage.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        qrImage.setBackground(GlassTheme.glassPanel(dp(12), dp(1)));
+        qrImage.setBackground(GlassTheme.glassPanel(dp(12), dp(1), isTvTheme()));
         qrImage.setPadding(dp(8), dp(8), dp(8), dp(8));
         LinearLayout.LayoutParams qrParams =
             new LinearLayout.LayoutParams(dp(236), dp(236));
@@ -1461,7 +1517,8 @@ public class PlayerActivity extends Activity {
         qrParams.bottomMargin = dp(10);
         content.addView(qrImage, qrParams);
 
-        TextView urlText = makeText(remoteUrl, 12, Color.rgb(220,210,255), false);
+        TextView urlText = makeText(remoteUrl, 12,
+            (isTvTheme() ? Color.rgb(255, 105, 115) : Color.rgb(220,210,255)), false);
         urlText.setGravity(Gravity.CENTER);
         urlText.setTextIsSelectable(true);
         content.addView(urlText, new LinearLayout.LayoutParams(-1, -2));
@@ -1943,6 +2000,9 @@ public class PlayerActivity extends Activity {
             remove.setText("REMOVE");
             remove.setAllCaps(false);
             remove.setTextSize(8);
+            remove.setTextColor(white);
+            remove.setBackground(
+                GlassTheme.glassButton(dp(8), dp(1), isTvTheme()));
 
             remove.setOnClickListener(v -> {
                 JSONArray updated = new JSONArray();
@@ -1967,6 +2027,10 @@ public class PlayerActivity extends Activity {
             rowParams.bottomMargin = dp(5);
 
             queueList.addView(row,rowParams);
+
+            if (uiProfile != null && uiProfile.isTelevision()) {
+                GlassTheme.applyFocusToTree(row, false, isTvTheme());
+            }
         }
     }
 
@@ -2169,7 +2233,7 @@ public class PlayerActivity extends Activity {
         play.setTextSize(9);
         play.setTextColor(white);
         play.setTextColor(white);
-        play.setBackground(GlassTheme.neonButton(dp(8)));
+        play.setBackground(GlassTheme.neonButton(dp(8), isTvTheme()));
 
         play.setOnClickListener(v -> playNow(song));
 
@@ -2178,14 +2242,17 @@ public class PlayerActivity extends Activity {
         reserve.setAllCaps(false);
         reserve.setTextSize(9);
         reserve.setTextColor(white);
-        reserve.setTextColor(white);
-        reserve.setBackground(GlassTheme.glassButton(dp(8), dp(1)));
+        reserve.setBackground(GlassTheme.glassButton(dp(8), dp(1), isTvTheme()));
 
         reserve.setOnClickListener(v -> {
             boolean added = addSongToQueue(song);
 
             if (added) {
-                reserve.setText("RESERVED");
+                reserve.setText("RESERVED ✓");
+                reserve.setTextColor(white);
+                reserve.setBackground(
+                    GlassTheme.reservedButton(dp(8), dp(2)));
+                reserve.setElevation(dp(5));
                 reserve.setEnabled(false);
             }
         });
@@ -2209,6 +2276,10 @@ public class PlayerActivity extends Activity {
         cardParams.bottomMargin = dp(7);
 
         queueList.addView(card,cardParams);
+
+        if (uiProfile != null && uiProfile.isTelevision()) {
+            GlassTheme.applyFocusToTree(card, false, isTvTheme());
+        }
     }
 
 
@@ -2273,6 +2344,42 @@ public class PlayerActivity extends Activity {
         } catch (Exception e) {
             return queue == null ? new JSONArray() : queue;
         }
+    }
+
+    // Physical TV remote media buttons.
+    // D-pad and OK remain under Android's native focus navigation.
+    @Override
+    public boolean dispatchKeyEvent(KeyEvent event) {
+        if (event.getAction() == KeyEvent.ACTION_DOWN &&
+                event.getRepeatCount() == 0) {
+
+            switch (event.getKeyCode()) {
+                case KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE:
+                case KeyEvent.KEYCODE_HEADSETHOOK:
+                    togglePlayback();
+                    return true;
+
+                case KeyEvent.KEYCODE_MEDIA_PLAY:
+                    if (!isPlaying) togglePlayback();
+                    return true;
+
+                case KeyEvent.KEYCODE_MEDIA_PAUSE:
+                    if (isPlaying) togglePlayback();
+                    return true;
+
+                case KeyEvent.KEYCODE_MEDIA_NEXT:
+                case KeyEvent.KEYCODE_MEDIA_SKIP_FORWARD:
+                    playNext();
+                    return true;
+
+                case KeyEvent.KEYCODE_MEDIA_PREVIOUS:
+                case KeyEvent.KEYCODE_MEDIA_SKIP_BACKWARD:
+                    playPrevious();
+                    return true;
+            }
+        }
+
+        return super.dispatchKeyEvent(event);
     }
 
     @Override

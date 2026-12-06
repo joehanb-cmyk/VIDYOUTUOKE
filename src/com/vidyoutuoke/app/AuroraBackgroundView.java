@@ -22,6 +22,7 @@ public class AuroraBackgroundView extends View {
 
     private long startTime;
     private boolean running;
+    private final boolean tvTheme;
     private final Runnable frame = new Runnable() {
         @Override
         public void run() {
@@ -33,8 +34,12 @@ public class AuroraBackgroundView extends View {
     };
 
     public AuroraBackgroundView(Context context) {
-        super(context);
+        this(context, false);
+    }
 
+    public AuroraBackgroundView(Context context, boolean tvTheme) {
+        super(context);
+        this.tvTheme = tvTheme;
 
         for (int i = 0; i < particleX.length; i++) {
             particleX[i] = ((i * 73) % 997) / 997f;
@@ -54,7 +59,11 @@ public class AuroraBackgroundView extends View {
 
         purple = new RadialGradient(
             0, 0, radius,
-            new int[] {
+            tvTheme ? new int[] {
+                Color.argb(155, 190, 18, 38),
+                Color.argb(75, 110, 10, 25),
+                Color.TRANSPARENT
+            } : new int[] {
                 Color.argb(175, 175, 55, 255),
                 Color.argb(85, 115, 45, 235),
                 Color.TRANSPARENT
@@ -63,7 +72,11 @@ public class AuroraBackgroundView extends View {
 
         blue = new RadialGradient(
             0, 0, radius,
-            new int[] {
+            tvTheme ? new int[] {
+                Color.argb(95, 115, 12, 28),
+                Color.argb(45, 75, 8, 18),
+                Color.TRANSPARENT
+            } : new int[] {
                 Color.argb(165, 35, 125, 255),
                 Color.argb(80, 30, 95, 220),
                 Color.TRANSPARENT
@@ -72,7 +85,11 @@ public class AuroraBackgroundView extends View {
 
         violet = new RadialGradient(
             0, 0, radius * 0.85f,
-            new int[] {
+            tvTheme ? new int[] {
+                Color.argb(110, 225, 35, 55),
+                Color.argb(50, 120, 12, 28),
+                Color.TRANSPARENT
+            } : new int[] {
                 Color.argb(145, 225, 65, 255),
                 Color.argb(75, 145, 45, 220),
                 Color.TRANSPARENT
@@ -87,7 +104,7 @@ public class AuroraBackgroundView extends View {
         int w = getWidth();
         int h = getHeight();
 
-        canvas.drawColor(Color.rgb(7, 5, 27));
+        canvas.drawColor(tvTheme ? Color.rgb(5, 5, 7) : Color.rgb(7, 5, 27));
 
         float time = (System.currentTimeMillis() - startTime) / 1000f;
 
@@ -133,7 +150,8 @@ public class AuroraBackgroundView extends View {
                 115 * (0.5 + 0.5 *
                 Math.sin(time * 1.2f + particlePhase[i])));
 
-            paint.setColor(Color.argb(alpha, 215, 195, 255));
+            paint.setColor(tvTheme ? Color.argb(alpha, 255, 75, 85)
+                : Color.argb(alpha, 215, 195, 255));
 
             canvas.drawCircle(
                 particleXPos, particleYPos, particleSize[i], paint);
